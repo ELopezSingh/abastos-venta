@@ -13,17 +13,17 @@ Estado actual, decisiones y registro de trabajo de la app de ventas. Complementa
 
 ## Estado actual
 
-*Actualizado: 17 de noviembre de 2026 (paso 4: 4a.1 a 4a.3 terminadas)*
+*Actualizado: 26 de noviembre de 2026 (paso 4: parte 4a terminada)*
 
 | | |
 |---|---|
 | **Producción** | v1.3.0 en Railway (rama `main`), desplegada y verificada el 13 nov 2026, con su tag `v1.3.0` en GitHub. La web sigue capturando (`capturaHabilitada: true`) hasta que el tío tenga la tablet. |
 | **Uso real** | El tío ya captura ventas reales en producción, por ahora desde la web en el iPhone. |
-| **Dispositivos** | APK con los cambios del paso 3 probado en un teléfono Android (13 nov). La tablet Samsung del tío y la impresora están pendientes de compra/definición. La web se usa desde el iPhone. |
+| **Dispositivos** | APK de la tablet (rama `feature/tablet-sin-conexion`, `versionCode 2`) firmado con la llave de release y probado en un teléfono Android; apunta a producción, pero solo lee (snapshot). No se capturan vales con él hasta la 4d. La tablet Samsung del tío y la impresora están pendientes de compra/definición. La web se usa desde el iPhone. |
 | **Desarrollo** | PostgreSQL local con pgAdmin 4, con una copia restaurada del respaldo de producción. |
-| **Siguiente paso** | 4a.4 (en casa): `versionCode`, sin respaldos de Android, `npx cap sync android` y primer APK firmado con la llave de release, para probar 4a.2 y 4a.3 en el teléfono. Después, 4b (lectura local). |
+| **Siguiente paso** | 4b: lectura local (Trailers activos, Vales y Resumen de hoy y Liquidación de activos desde SQLite con las reglas de `shared`). Se diseña antes de programar, en un chat nuevo. |
 | **Pendiente de git** | El paso 4 se trabaja en `feature/tablet-sin-conexion` (desde `develop`). |
-| **Para el paso 4** | Partes: 4a SQLite, snapshot y firma (4a.1 ✅, 4a.2 ✅, 4a.3 ✅, 4a.4) · 4b lectura local · 4c escritura local y cola · 4d envío de la cola, reloj y sesión · 4e rechazadas (reintentar, descartar, reconstruir) · 4f apagar REST de escritura, `capturaHabilitada: false` en la web y publicar. |
+| **Para el paso 4** | Partes: 4a SQLite, snapshot y firma ✅ · 4b lectura local · 4c escritura local y cola · 4d envío de la cola, reloj y sesión · 4e rechazadas (reintentar, descartar, reconstruir) · 4f apagar REST de escritura, `capturaHabilitada: false` en la web y publicar. |
 
 ### Plan: la tablet captura sin conexión
 
@@ -88,6 +88,13 @@ Estado actual, decisiones y registro de trabajo de la app de ventas. Complementa
 ---
 
 ## Registro
+
+### 2026-11-26 — Paso 4: 4a.4, parte 4a terminada
+
+- `versionCode 2` y `versionName "1.4.0-dev"` en `build.gradle`. Regla: subir `versionCode` en cada APK que se instale encima de otro en la tablet.
+- Sin respaldos automáticos de Android: `allowBackup="false"`, `fullBackupContent="false"` y `res/xml/reglas_extraccion_datos.xml` (excluye todo de la nube y de la transferencia entre dispositivos). Una base restaurada traería folios atrasados y una cola vieja; para reinstalar se usa el snapshot.
+- Primer APK firmado con la llave de release (asistente de Android Studio, sin contraseñas en archivos), con el plugin SQLite registrado por `npx cap sync android`. Se desinstaló una vez la app firmada con la llave de depuración.
+- Probado en el teléfono: base v1, carga del snapshot de producción, datos que se conservan al cerrar la app, modo avión y actualización encima sin perder la base.
 
 ### 2026-11-13 al 2026-11-17 — Paso 4: 4a.1 a 4a.3 (rama `feature/tablet-sin-conexion`)
 
