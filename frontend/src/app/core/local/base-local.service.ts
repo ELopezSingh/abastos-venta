@@ -40,6 +40,13 @@ export class BaseLocalService {
   private readonly _error = signal<string | null>(null);
   readonly error = this._error.asReadonly();
 
+  /**
+   * Sube cada vez que se guarda algo (sentencia suelta o transacción confirmada).
+   * Las lecturas locales la usan para volver a consultar solas.
+   */
+  private readonly _version = signal(0);
+  readonly version = this._version.asReadonly();
+
   private apertura: Promise<MotorSqlite> | null = null;
   /** Fila de trabajo: cada consulta o transacción espera a que termine la anterior. */
   private fila: Promise<unknown> = Promise.resolve();
@@ -58,6 +65,7 @@ export class BaseLocalService {
     return this.enFila(async (m) => {
       const cambios = await m.ejecutar(sql, valores);
       await m.guardar();
+      this._version.update((v) => v + 1);
       return cambios;
     });
   }
@@ -83,6 +91,7 @@ export class BaseLocalService {
         throw e;
       }
       await m.guardar();
+      this._version.update((v) => v + 1);
       return resultado;
     });
   }

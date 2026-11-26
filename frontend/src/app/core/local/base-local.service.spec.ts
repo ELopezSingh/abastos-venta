@@ -142,4 +142,30 @@ describe('BaseLocalService', () => {
       'COMMIT',
     ]);
   });
+
+  it('version sube con cada cambio guardado, no con lecturas ni transacciones revertidas', async () => {
+    const motor = new MotorFalso();
+    motor.version = 2;
+    const base = crear(motor);
+    await base.abrir();
+    expect(base.version()).toBe(0);
+
+    await base.consultar('SELECT 1');
+    expect(base.version()).toBe(0);
+
+    await base.ejecutar('UPDATE 1');
+    expect(base.version()).toBe(1);
+
+    await base.transaccion(async (tx) => {
+      await tx.ejecutar('INSERT 1');
+    });
+    expect(base.version()).toBe(2);
+
+    await expect(
+      base.transaccion(async () => {
+        throw new Error('algo salió mal');
+      }),
+    ).rejects.toThrow();
+    expect(base.version()).toBe(2);
+  });
 });

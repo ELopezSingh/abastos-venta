@@ -112,9 +112,9 @@ export class DatosTablet {
   protected readonly formatearFolio = formatearFolio;
 
   constructor() {
-    // Al entrar y cada vez que termina una carga.
+    // Al entrar y cada vez que cambia la base (por ejemplo, al terminar una carga).
     effect(() => {
-      this.carga.cargas();
+      this.base.version();
       untracked(() => void this.revisar());
     });
   }
