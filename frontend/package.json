@@ -36,6 +36,7 @@
     "@angular/compiler-cli": "^22.2.0",
     "@capacitor/cli": "^8.6.0",
     "@standard-schema/spec": "^1.1.0",
+    "@types/sql.js": "^1.16.1",
     "jsdom": "^30.0.0",
     "prettier": "^3.8.1",
     "sql.js": "1.12.0",

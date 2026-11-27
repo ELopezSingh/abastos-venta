@@ -18,12 +18,15 @@ export const MIGRACIONES_LOCALES = new InjectionToken<readonly Migracion[]>('MIG
 
 export type EstadoBaseLocal = 'cerrada' | 'abriendo' | 'lista' | 'error';
 
-/** Lo que se puede hacer dentro de una transacción. */
-export interface Transaccion {
-  ejecutar(sql: string, valores?: readonly ValorSql[]): Promise<number>;
+/** Lo que se puede hacer dentro de `leer`: solo consultas. */
+export interface Lector {
   consultar<T>(sql: string, valores?: readonly ValorSql[]): Promise<T[]>;
 }
 
+/** Lo que se puede hacer dentro de una transacción. */
+export interface Transaccion extends Lector {
+  ejecutar(sql: string, valores?: readonly ValorSql[]): Promise<number>;
+}
 /**
  * Base SQLite de la tablet. Se abre una vez, aplica las migraciones
  * pendientes y atiende una cosa a la vez (hay una sola conexión).
@@ -58,6 +61,17 @@ export class BaseLocalService {
 
   consultar<T>(sql: string, valores: readonly ValorSql[] = []): Promise<T[]> {
     return this.enFila((m) => m.consultar<T>(sql, valores));
+  }
+
+  /**
+   * Varias consultas seguidas sin que se meta una escritura entre ellas.
+   * No abre transacción ni sube `version`. Dentro usa solo `lector`, igual
+   * que en `transaccion`.
+   */
+  leer<T>(trabajo: (lector: Lector) => Promise<T>): Promise<T> {
+    return this.enFila((m) =>
+      trabajo({ consultar: (sql, valores = []) => m.consultar(sql, valores) }),
+    );
   }
 
   /** Una sentencia suelta (sin transacción explícita). */

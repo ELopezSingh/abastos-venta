@@ -55,6 +55,17 @@ export class CargaInicialService {
     await this.cargar().catch(() => undefined);
   }
 
+  /**
+   * TEMPORAL (4b): la tablet todavía guarda por REST. Después de guardar se
+   * vuelve a cargar el snapshot para que lo que lee de su base coincida con el
+   * servidor. Se quita en la 4c, cuando la tablet guarde en su base.
+   * Si falla no es un error al guardar: lo guardado ya está en el servidor
+   * (el motivo se ve en Ajustes).
+   */
+  async recargarTrasGuardar(): Promise<void> {
+    await this.cargar().catch(() => undefined);
+  }
+
   /** Reemplaza los datos de la tablet por los del servidor. */
   async cargar(): Promise<void> {
     if (this._cargando()) return;
