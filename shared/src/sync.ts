@@ -46,9 +46,15 @@ export interface SnapshotDto {
   generadoEn: string;
   /** Folio más alto registrado; la tablet sigue desde el siguiente. */
   ultimoFolio: number;
-  /** Trailers ACTIVO con su manifiesto y existencias. */
+  /**
+   * Trailers ACTIVO con su manifiesto y existencias, más los CERRADO que
+   * llegaron hoy o tienen ventas de hoy (para el resumen del día).
+   */
   trailers: TrailerDto[];
-  /** Todos los tickets (vigentes y cancelados) con alguna línea de un trailer activo. */
+  /**
+   * Tickets (vigentes y cancelados) con alguna línea de un trailer activo,
+   * más todos los de hoy. "Hoy" es el día en la CDMX en que se generó.
+   */
   tickets: TicketDto[];
 }
 

@@ -16,6 +16,7 @@ import type {
 } from '@abastos/shared';
 import type { ZodError } from 'zod';
 import { Prisma } from '../../generated/prisma/client.js';
+import { hoyCdmx, rangoDelDia } from '../../lib/fechas.js';
 import { prisma, type Db } from '../../lib/prisma.js';
 import { AppError } from '../../middlewares/error-handler.js';
 import {
@@ -210,16 +211,30 @@ export async function sincronizar(cuerpo: unknown): Promise<RespuestaSyncDto> {
   return { resultados, horaServidor: new Date().toISOString() };
 }
 
-/** Carga inicial de la tablet: trailers activos, sus tickets y el último folio. */
+/**
+ * Carga inicial de la tablet: trailers activos, sus tickets y el último folio,
+ * más todo lo de hoy (vales y trailers), aunque el trailer ya esté cerrado.
+ */
 export async function snapshot(): Promise<SnapshotDto> {
   // REPEATABLE READ: las tres lecturas ven la base en el mismo instante.
   return prisma.$transaction(
     async (tx) => {
-      const trailers = await buscarTrailers(tx, { estado: 'ACTIVO' });
+      // Lo de hoy completo, aunque su trailer ya esté cerrado: así la tablet
+      // arma el resumen y los vales del día en que carga sin pedirlos en línea.
+      const { desde, hasta } = rangoDelDia(hoyCdmx());
+      const deHoy = { gte: desde, lt: hasta };
+      const trailers = await buscarTrailers(tx, {
+        OR: [
+          { estado: 'ACTIVO' },
+          { fechaLlegada: deHoy },
+          { manifiesto: { some: { ventas: { some: { ticket: { fecha: deHoy } } } } } },
+        ],
+      });
       const tickets = await buscarTickets(tx, {
-        detalles: {
-          some: { manifiestoDetalle: { trailer: { estado: 'ACTIVO' } } },
-        },
+        OR: [
+          { detalles: { some: { manifiestoDetalle: { trailer: { estado: 'ACTIVO' } } } } },
+          { fecha: deHoy },
+        ],
       });
       const { _max } = await tx.ticket.aggregate({ _max: { folio: true } });
       return {

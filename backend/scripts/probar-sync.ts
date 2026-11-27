@@ -26,18 +26,41 @@ const tarde = '2026-11-10T18:00:00-06:00';
 const trailerId = randomUUID();
 const rojo = randomUUID();
 const ticketId = randomUUID();
+
+// 6b: trailers cerrados hoy (uno llegó hoy; el otro llegó antes y vendió hoy).
+const llegoHoy = randomUUID();
+const lineaLlegoHoy = randomUUID();
+const vendioHoy = randomUUID();
+const lineaVendioHoy = randomUUID();
+
 const opIds: string[] = [];
 const op = (tipo: string, datos: unknown, creadaEn = manana) => {
   const id = randomUUID();
   opIds.push(id);
   return { id, tipo, creadaEn, datos };
 };
-const venta = (id: string, folio: number, cajas: number, precioCaja = 10) => ({
+const venta = (id: string, folio: number, cajas: number, precioCaja = 10, linea = rojo) => ({
   id,
   folio,
   clienteNombre: 'PRUEBA',
-  lineas: [{ id: randomUUID(), manifiestoDetalleId: rojo, cajas, precioCaja }],
+  lineas: [{ id: randomUUID(), manifiestoDetalleId: linea, cajas, precioCaja }],
 });
+const altaDePrueba = (id: string, linea: string, numero: string, creadaEn: string) =>
+  op(
+    'trailer.crear',
+    {
+      id,
+      viaje: `PRUEBA-${numero}`,
+      placa: 'PRUEBA',
+      numero,
+      invernadero: 'Prueba',
+      chofer: 'Prueba',
+      anden: '0',
+      costoAnden: 100,
+      manifiesto: [{ id: linea, producto: 'Morrón', color: 'Rojo', tamano: 'XL', cajas: 5 }],
+    },
+    creadaEn,
+  );
 
 const contactoAntes = await prisma.estadoSync.findUnique({ where: { id: 1 } });
 const rechazosAntes = await prisma.operacionRechazada.count();
@@ -179,6 +202,43 @@ try {
     'un trailer cerrado ya no viene en el snapshot',
   );
 
+  // 6b. Lo de hoy viene completo aunque su trailer ya esté cerrado.
+  const ahora = new Date().toISOString();
+  const valeLlegoHoy = randomUUID();
+  const valeVendioHoy = randomUUID();
+  r = await sincronizar({
+    operaciones: [
+      altaDePrueba(llegoHoy, lineaLlegoHoy, 'PRUEBA-H', ahora),
+      altaDePrueba(vendioHoy, lineaVendioHoy, 'PRUEBA-V', manana),
+      op('ticket.crear', venta(valeLlegoHoy, folio + 2, 1, 10, lineaLlegoHoy), ahora),
+      op('ticket.crear', venta(valeVendioHoy, folio + 3, 1, 10, lineaVendioHoy), ahora),
+      op('trailer.cambiarEstado', { trailerId: llegoHoy, estado: 'CERRADO' }, ahora),
+      op('trailer.cambiarEstado', { trailerId: vendioHoy, estado: 'CERRADO' }, ahora),
+    ],
+  });
+  comprobar(
+    r.resultados.every((x) => x.estado === 'APLICADA'),
+    'vende y cierra hoy dos trailers de prueba',
+  );
+  const s3 = await snapshot();
+  const enS3 = (id: string) => s3.trailers.find((x) => x.id === id);
+  comprobar(
+    enS3(llegoHoy)?.estado === 'CERRADO',
+    'el snapshot trae un trailer cerrado que llegó hoy',
+  );
+  comprobar(
+    enS3(vendioHoy)?.estado === 'CERRADO',
+    'el snapshot trae un trailer cerrado que vendió hoy, aunque llegó otro día',
+  );
+  comprobar(
+    [valeLlegoHoy, valeVendioHoy].every((id) => s3.tickets.some((x) => x.id === id)),
+    'el snapshot trae los vales de hoy de trailers cerrados',
+  );
+  comprobar(
+    !enS3(trailerId) && !s3.tickets.some((x) => x.id === ticketId),
+    'lo cerrado de otros días sigue sin venir',
+  );
+
   // 7. Un lote vacío registra el contacto.
   const antes = Date.now();
   await sincronizar({ operaciones: [] });
@@ -203,10 +263,15 @@ try {
   }
 } finally {
   // ---------- Limpieza ----------
-  await prisma.ticket.deleteMany({
-    where: { detalles: { some: { manifiestoDetalleId: rojo } } },
-  });
-  await prisma.trailer.deleteMany({ where: { id: trailerId } }); // borra su manifiesto en cascada
+    await prisma.ticket.deleteMany({
+      where: {
+        detalles: {
+          some: { manifiestoDetalleId: { in: [rojo, lineaLlegoHoy, lineaVendioHoy] } },
+        },
+      },
+    });
+    // Borra su manifiesto en cascada.
+    await prisma.trailer.deleteMany({ where: { id: { in: [trailerId, llegoHoy, vendioHoy] } } });
   await prisma.operacionSync.deleteMany({ where: { id: { in: opIds } } });
   await prisma.operacionRechazada.deleteMany({ where: { id: { in: opIds } } });
   if (contactoAntes) {

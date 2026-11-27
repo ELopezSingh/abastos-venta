@@ -17,3 +17,6 @@ POST {{api}}/sync
 Content-Type: application/json
 
 { "operaciones": [] }
+
+###
+GET {{api}}/sync/snapshot
