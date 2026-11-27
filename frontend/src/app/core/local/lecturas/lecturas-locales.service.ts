@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, type Signal } from '@angular/core';
 import {
   fechaCdmx,
+  hoyCdmx,
   type EstadoTrailer,
   type LiquidacionTrailerDto,
   type ResumenDiaDto,
@@ -9,6 +10,7 @@ import {
   type TrailerDto,
 } from '@abastos/shared';
 import { firstValueFrom } from 'rxjs';
+import { AvisoParaUsuario } from '../../errores';
 import { lectura, type Leido, type Lectura } from '../../lectura';
 import { BaseLocalService, type Lector } from '../base-local.service';
 import { META } from '../snapshot-local';
@@ -25,13 +27,23 @@ import {
   type FilaTrailer,
 } from './lecturas-sql';
 
+export const MENSAJE_SIN_DATOS =
+  'La tablet todavía no tiene los datos del servidor. Se cargan solos en cuanto hay señal; ' +
+  'también puedes cargarlos en Ajustes → Datos en la tablet.';
+
+export type FuenteDelDia = 'tablet' | 'servidor' | 'sin-datos';
+
 /**
- * Un día se lee de la tablet si es el de la última carga del snapshot o
- * posterior: desde entonces la tablet tiene todo (el snapshot trae completo
- * el día en que se carga). Los anteriores se consultan en línea.
+ * De dónde se lee un día (AAAA-MM-DD):
+ * - Desde el día de la última carga del snapshot, de la tablet: desde entonces
+ *   tiene todo (el snapshot trae completo el día en que se carga).
+ * - Los anteriores, del servidor.
+ * - Sin carga todavía, hoy no se pide al servidor: las pantallas de operación
+ *   no mezclan fuentes, se avisa que faltan los datos.
  */
-export function diaEsLocal(fecha: string, cargadoEn: string | null): boolean {
-  return cargadoEn !== null && fecha >= fechaCdmx(cargadoEn);
+export function fuenteDelDia(fecha: string, cargadoEn: string | null, hoy: string): FuenteDelDia {
+  if (cargadoEn === null) return fecha >= hoy ? 'sin-datos' : 'servidor';
+  return fecha >= fechaCdmx(cargadoEn) ? 'tablet' : 'servidor';
 }
 
 /**
@@ -58,6 +70,17 @@ async function leerCargadoEn(l: Lector): Promise<string | null> {
   return fila?.valor ?? null;
 }
 
+function sinDatos(): never {
+  throw new AvisoParaUsuario(MENSAJE_SIN_DATOS);
+}
+
+/** Si el día se lee de la tablet; si no hay datos para hoy, lanza el aviso. */
+async function diaEnTablet(l: Lector, fecha: string): Promise<boolean> {
+  const fuente = fuenteDelDia(fecha, await leerCargadoEn(l), hoyCdmx());
+  if (fuente === 'sin-datos') sinDatos();
+  return fuente === 'tablet';
+}
+
 /**
  * Lecturas de la tablet: deciden si leer de la base local o del servidor y
  * devuelven los mismos DTOs que el API. Se vuelven a leer solas cuando cambia
@@ -75,6 +98,7 @@ export class LecturasLocalesService {
       leer: async (e): Promise<Leido<TrailerDto[]>> => {
         if (e !== 'ACTIVO') return this.remoto('/api/trailers', { estado: e });
         const datos = await this.base.leer(async (l) => {
+          if ((await leerCargadoEn(l)) === null) sinDatos();
           const c = consultasTrailers(e);
           return aTrailerDtos(await consultar(l, c.trailers), await consultar(l, c.lineas));
         });
@@ -91,7 +115,7 @@ export class LecturasLocalesService {
       params: () => fecha(),
       leer: async (f): Promise<Leido<TicketDto[]>> => {
         const datos = await this.base.leer(async (l) => {
-          if (!diaEsLocal(f, await leerCargadoEn(l))) return null;
+          if (!(await diaEnTablet(l, f))) return null;
           const c = consultasValesDelDia(f);
           return aTicketDtos(await consultar(l, c.tickets), await consultar(l, c.detalles));
         });
@@ -108,7 +132,7 @@ export class LecturasLocalesService {
       params: () => fecha(),
       leer: async (f): Promise<Leido<ResumenDiaDto>> => {
         const datos = await this.base.leer(async (l) => {
-          if (!diaEsLocal(f, await leerCargadoEn(l))) return null;
+          if (!(await diaEnTablet(l, f))) return null;
           const c = consultasResumenDia(f);
           const [gastos] = await consultar<{ gastos_anden: number }>(l, c.gastosAnden);
           return aResumenDia(

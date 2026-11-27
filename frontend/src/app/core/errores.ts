@@ -1,5 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
+/**
+ * Error con un mensaje pensado para mostrarse tal cual en pantalla
+ * (por ejemplo, que la tablet todavía no tiene datos).
+ */
+export class AvisoParaUsuario extends Error {
+  override readonly name = 'AvisoParaUsuario';
+}
+
 /** statusText que usa el interceptor cuando corta una petición antes de enviarla. */
 export const SIN_CONEXION_PREVIA = 'SIN_CONEXION_PREVIA';
 
@@ -15,6 +23,7 @@ function mensajeDelServidor(error: HttpErrorResponse): string | null {
 
 /** Para pantallas que consultan datos. */
 export function mensajeDeError(error: unknown): string {
+  if (error instanceof AvisoParaUsuario) return error.message;
   if (error instanceof HttpErrorResponse) {
     if (esErrorDeConexion(error)) {
       return 'Sin conexión. Esta información no se ha consultado antes con internet; inténtalo cuando haya señal.';

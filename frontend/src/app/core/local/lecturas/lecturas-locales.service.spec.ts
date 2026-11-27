@@ -4,13 +4,25 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { SnapshotDto, TicketDto, TrailerDto } from '@abastos/shared';
+import {
+  hoyCdmx,
+  sumarDias,
+  type SnapshotDto,
+  type TicketDto,
+  type TrailerDto,
+} from '@abastos/shared';
 import initSqlJs, { type Database } from 'sql.js';
 import { ABRIR_SQLITE, BaseLocalService } from '../base-local.service';
 import type { MotorSqlite, ValorSql } from '../motor-sqlite';
 import { guardarSnapshot } from '../snapshot-local';
+import { mensajeDeError } from '../../errores';
 import type { Lectura } from '../../lectura';
-import { LecturasLocalesService, diaEsLocal, liquidacionEsLocal } from './lecturas-locales.service';
+import {
+  LecturasLocalesService,
+  MENSAJE_SIN_DATOS,
+  fuenteDelDia,
+  liquidacionEsLocal,
+} from './lecturas-locales.service';
 
 // Se busca desde la carpeta donde corren las pruebas (frontend/), como lo haría Node.
 const rutaWasm = createRequire(`${process.cwd()}/`).resolve('sql.js/dist/sql-wasm.wasm');
@@ -46,18 +58,64 @@ class MotorSqlJs implements MotorSqlite {
   async guardar(): Promise<void> {}
 }
 
-describe('diaEsLocal', () => {
+/** TestBed con SQLite en memoria (vacía, ya migrada al abrir) y HTTP de prueba. */
+async function configurar() {
+  const SQL = await initSqlJs({ wasmBinary: wasm });
+  const motor = new MotorSqlJs(new SQL.Database());
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: ABRIR_SQLITE, useValue: () => Promise.resolve(motor) },
+    ],
+  });
+  return {
+    servicio: TestBed.inject(LecturasLocalesService),
+    http: TestBed.inject(HttpTestingController),
+  };
+}
+
+/** Crea la lectura como lo haría un componente (en un contexto de inyección). */
+const crear = <T>(fn: () => Lectura<T>) => runInInjectionContext(TestBed.inject(Injector), fn);
+
+/** Espera a que la lectura termine de cargar (con datos o con error). */
+async function esperar<T>(l: Lectura<T>): Promise<void> {
+  for (let i = 0; i < 50; i++) {
+    TestBed.inject(ApplicationRef).tick();
+    await new Promise((r) => setTimeout(r, 0));
+    if (!l.isLoading() && l.status() !== 'idle') return;
+  }
+  throw new Error('La lectura no terminó');
+}
+
+/** Espera a que la lectura haga esta petición al servidor y la devuelve para responderla. */
+async function peticion(url: string) {
+  const http = TestBed.inject(HttpTestingController);
+  for (let i = 0; i < 50; i++) {
+    TestBed.inject(ApplicationRef).tick();
+    await new Promise((r) => setTimeout(r, 0));
+    const [p] = http.match(url);
+    if (p) return p;
+  }
+  throw new Error(`No se pidió ${url}`);
+}
+
+const conFecha = { headers: { Date: 'Thu, 26 Nov 2026 18:00:00 GMT' } };
+
+describe('fuenteDelDia', () => {
   // Cargado el 26 a las 23:30 de la CDMX (27 a las 05:30 UTC): cuenta como día 26.
   const cargadoEn = '2026-11-27T05:30:00.000Z';
+  const hoy = '2026-11-28';
 
-  it('el día de la carga y los siguientes son locales; los anteriores, no', () => {
-    expect(diaEsLocal('2026-11-25', cargadoEn)).toBe(false);
-    expect(diaEsLocal('2026-11-26', cargadoEn)).toBe(true);
-    expect(diaEsLocal('2026-11-27', cargadoEn)).toBe(true);
+  it('el día de la carga y los siguientes salen de la tablet; los anteriores, del servidor', () => {
+    expect(fuenteDelDia('2026-11-25', cargadoEn, hoy)).toBe('servidor');
+    expect(fuenteDelDia('2026-11-26', cargadoEn, hoy)).toBe('tablet');
+    expect(fuenteDelDia('2026-11-28', cargadoEn, hoy)).toBe('tablet');
   });
 
-  it('sin carga, nada es local', () => {
-    expect(diaEsLocal('2026-11-26', null)).toBe(false);
+  it('sin carga, hoy no tiene datos y los días anteriores se piden al servidor', () => {
+    expect(fuenteDelDia(hoy, null, hoy)).toBe('sin-datos');
+    expect(fuenteDelDia('2026-11-27', null, hoy)).toBe('servidor');
   });
 });
 
@@ -151,49 +209,13 @@ describe('LecturasLocalesService', () => {
 
   let servicio: LecturasLocalesService;
   let http: HttpTestingController;
-  let injector: Injector;
 
   beforeEach(async () => {
-    const SQL = await initSqlJs({ wasmBinary: wasm });
-    const motor = new MotorSqlJs(new SQL.Database());
-    TestBed.configureTestingModule({
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: ABRIR_SQLITE, useValue: () => Promise.resolve(motor) },
-      ],
-    });
-    servicio = TestBed.inject(LecturasLocalesService);
-    http = TestBed.inject(HttpTestingController);
-    injector = TestBed.inject(Injector);
+    ({ servicio, http } = await configurar());
     await guardarSnapshot(TestBed.inject(BaseLocalService), snapshot, cargadoEn);
   });
 
   afterEach(() => http.verify());
-
-  /** Espera a que la lectura termine de cargar. */
-  async function esperar<T>(l: Lectura<T>): Promise<void> {
-    for (let i = 0; i < 50; i++) {
-      TestBed.inject(ApplicationRef).tick();
-      await new Promise((r) => setTimeout(r, 0));
-      if (!l.isLoading() && l.status() !== 'idle') return;
-    }
-    throw new Error('La lectura no terminó');
-  }
-
-  /** Espera a que la lectura haga esta petición al servidor y la devuelve para responderla. */
-  async function peticion(url: string) {
-    for (let i = 0; i < 50; i++) {
-      TestBed.inject(ApplicationRef).tick();
-      await new Promise((r) => setTimeout(r, 0));
-      const [p] = http.match(url);
-      if (p) return p;
-    }
-    throw new Error(`No se pidió ${url}`);
-  }
-
-  const crear = <T>(fn: () => Lectura<T>) => runInInjectionContext(injector, fn);
-  const conFecha = { headers: { Date: 'Thu, 26 Nov 2026 18:00:00 GMT' } };
 
   it('lee los trailers activos de la tablet, sin pedir nada al servidor', async () => {
     const l = crear(() => servicio.trailers(signal('ACTIVO')));
@@ -255,5 +277,37 @@ describe('LecturasLocalesService', () => {
     TestBed.inject(ApplicationRef).tick();
     await esperar(l);
     expect(l.value()[0].totales).toEqual({ cajas: 50, vendidas: 3, disponibles: 47 });
+  });
+});
+
+describe('LecturasLocalesService sin datos del servidor', () => {
+  let servicio: LecturasLocalesService;
+  let http: HttpTestingController;
+
+  beforeEach(async () => {
+    ({ servicio, http } = await configurar());
+  });
+
+  afterEach(() => http.verify());
+
+  it('trailers activos, vales y resumen de hoy avisan que faltan los datos, sin pedir al servidor', async () => {
+    const hoy = hoyCdmx();
+    const lecturas: Lectura<unknown>[] = [
+      crear(() => servicio.trailers(signal('ACTIVO'))),
+      crear(() => servicio.vales(signal(hoy))),
+      crear(() => servicio.resumenDelDia(signal(hoy))),
+    ];
+    for (const l of lecturas) {
+      await esperar(l);
+      expect(mensajeDeError(l.error())).toBe(MENSAJE_SIN_DATOS);
+    }
+  });
+
+  it('un día anterior se sigue pidiendo al servidor', async () => {
+    const ayer = sumarDias(hoyCdmx(), -1);
+    const vales = crear(() => servicio.vales(signal(ayer)));
+    (await peticion(`/api/tickets?fecha=${ayer}`)).flush([], conFecha);
+    await esperar(vales);
+    expect(vales.value()).toEqual([]);
   });
 });
