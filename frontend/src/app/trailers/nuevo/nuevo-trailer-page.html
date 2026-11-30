@@ -188,7 +188,7 @@
   <button
     type="submit"
     class="boton boton--ancho guardar"
-    [disabled]="f().submitting() || !conexion.enLinea()"
+    [disabled]="f().submitting() || !conexion.puedeGuardar()"
   >
     {{ f().submitting() ? 'Guardando…' : 'Guardar trailer' }}
   </button>

@@ -153,7 +153,7 @@
         <p class="pie__total">
           Total <span class="cifra">{{ total() | currency }}</span>
         </p>
-        <button type="submit" class="boton" [disabled]="f().submitting() || !conexion.enLinea()">
+        <button type="submit" class="boton" [disabled]="f().submitting() || !conexion.puedeGuardar()">
           {{ f().submitting() ? 'Guardando…' : 'Guardar vale' }}
         </button>
       </div>

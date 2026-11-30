@@ -3,9 +3,10 @@ import { Injectable, Injector, effect, inject, signal } from '@angular/core';
 import type { SnapshotDto } from '@abastos/shared';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { mensajeDeError } from '../errores';
-import { BaseLocalService } from './base-local.service';
 import { META, guardarSnapshot } from './snapshot-local';
+import { AvisoParaUsuario, mensajeDeError } from '../errores';
+import { BaseLocalService } from './base-local.service';
+import { contarCola } from './escrituras/cola';
 
 /**
  * Carga inicial de la tablet con GET /api/sync/snapshot: al instalarla, al
@@ -56,28 +57,26 @@ export class CargaInicialService {
   }
 
   /**
-   * TEMPORAL (4b): la tablet todavía guarda por REST. Después de guardar se
-   * vuelve a cargar el snapshot para que lo que lee de su base coincida con el
-   * servidor. Se quita en la 4c, cuando la tablet guarde en su base.
-   * Si falla no es un error al guardar: lo guardado ya está en el servidor
-   * (el motivo se ve en Ajustes).
+   * Reemplaza los datos de la tablet por los del servidor. No se hace si hay
+   * operaciones sin subir: se perderían de la base (seguirían en la cola).
    */
-  async recargarTrasGuardar(): Promise<void> {
-    await this.cargar().catch(() => undefined);
-  }
-
-  /** Reemplaza los datos de la tablet por los del servidor. */
   async cargar(): Promise<void> {
     if (this._cargando()) return;
     this._cargando.set(true);
     this._error.set(null);
     try {
-      // 4c: aquí se revisará que no haya operaciones pendientes en la cola.
+      const { pendientes, rechazadas } = await this.base.leer(contarCola);
+      if (pendientes + rechazadas > 0) {
+        throw new AvisoParaUsuario(
+          `La tablet tiene ${pendientes + rechazadas} operaciones sin subir al servidor. ` +
+            'Se pueden volver a cargar los datos cuando todas estén subidas.',
+        );
+      }
       const snap = await firstValueFrom(this.http.get<SnapshotDto>('/api/sync/snapshot'));
       await guardarSnapshot(this.base, snap, new Date());
     } catch (e) {
       this._error.set(
-        e instanceof HttpErrorResponse
+        e instanceof HttpErrorResponse || e instanceof AvisoParaUsuario
           ? mensajeDeError(e)
           : `No se pudieron guardar los datos en la tablet: ${e instanceof Error ? e.message : e}`,
       );

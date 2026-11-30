@@ -5,7 +5,7 @@ import { ConexionService } from './conexion.service';
   selector: 'app-aviso-conexion-guardar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (!conexion.enLinea()) {
+    @if (!conexion.puedeGuardar()) {
       <p class="aviso" role="status">Se necesita conexión a internet para guardar.</p>
     }
   `,

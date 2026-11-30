@@ -142,6 +142,19 @@ export function consultasTrailers(estado: EstadoTrailer): { trailers: Consulta; 
   };
 }
 
+/** Un trailer por id (con sus líneas), para devolverlo después de guardarlo. */
+export function consultasTrailerPorId(id: string): { trailers: Consulta; lineas: Consulta } {
+  return {
+    trailers: { sql: `SELECT ${COLUMNAS_TRAILER} FROM trailers WHERE id = ?`, valores: [id] },
+    lineas: {
+      sql: `SELECT m.id, m.trailer_id, m.producto, m.color, m.tamano, m.cajas, ${VENDIDAS_DE_LINEA}
+            FROM manifiesto_detalle m
+            WHERE m.trailer_id = ?`,
+      valores: [id],
+    },
+  };
+}
+
 /** Respeta el orden de `trailers`; las líneas se ordenan con `compararLineas`. */
 export function aTrailerDtos(
   trailers: readonly FilaTrailer[],
@@ -208,6 +221,23 @@ export function consultasValesDelDia(fecha: string): { tickets: Consulta; detall
             JOIN tickets t ON t.id = d.ticket_id
             WHERE t.fecha >= ? AND t.fecha < ?`,
       valores: rango,
+    },
+  };
+}
+
+/** Un vale por id (con su detalle), para devolverlo después de guardarlo. */
+export function consultasTicketPorId(id: string): { tickets: Consulta; detalles: Consulta } {
+  return {
+    tickets: {
+      sql: 'SELECT id, folio, fecha, cliente_nombre, total, estado FROM tickets WHERE id = ?',
+      valores: [id],
+    },
+    detalles: {
+      sql: `SELECT id, ticket_id, manifiesto_detalle_id, trailer_id, trailer_numero, trailer_anden,
+              producto, color, tamano, cajas, precio_caja, subtotal
+            FROM ticket_detalle
+            WHERE ticket_id = ?`,
+      valores: [id],
     },
   };
 }

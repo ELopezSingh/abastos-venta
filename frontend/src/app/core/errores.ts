@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { esErrorDeRegla } from '@abastos/shared';
 
 /**
  * Error con un mensaje pensado para mostrarse tal cual en pantalla
@@ -36,6 +37,8 @@ export function mensajeDeError(error: unknown): string {
 
 /** Para acciones que guardan datos (vale, trailer, cancelar, cerrar, reabrir). */
 export function mensajeDeErrorAlGuardar(error: unknown): string {
+  // En la tablet, una regla que no se cumple (por ejemplo, "Solo quedan 7 cajas…").
+  if (esErrorDeRegla(error)) return error.message;
   if (error instanceof HttpErrorResponse) {
     if (error.statusText === SIN_CONEXION_PREVIA) {
       return 'No hay conexión. No se guardó nada; inténtalo cuando regrese la señal.';

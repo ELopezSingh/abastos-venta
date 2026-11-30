@@ -113,7 +113,7 @@
               type="button"
               class="boton"
               (click)="cerrar(t)"
-              [disabled]="procesando() === t.id || !conexion.enLinea()"
+              [disabled]="procesando() === t.id || !conexion.puedeGuardar()"
             >
               {{ procesando() === t.id ? 'Cerrando…' : 'Sí, cerrar trailer' }}
             </button>

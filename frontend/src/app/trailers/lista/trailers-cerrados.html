@@ -42,7 +42,7 @@
       <div class="cerrado__acciones">
         <a class="cerrado__liquidacion" [routerLink]="['/trailers', t.id, 'liquidacion']">Ver liquidación</a>
          @if (captura) {
-          <button type="button" class="boton boton--secundario" (click)="reabrir(t)" [disabled]="reabriendo() === t.id || !conexion.enLinea()">
+          <button type="button" class="boton boton--secundario" (click)="reabrir(t)" [disabled]="reabriendo() === t.id || !conexion.puedeGuardar()">
             {{ reabriendo() === t.id ? 'Reabriendo…' : 'Reabrir' }}
           </button>
         }
