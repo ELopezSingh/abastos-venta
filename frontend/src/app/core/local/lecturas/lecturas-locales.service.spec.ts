@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef, Injector, runInInjectionContext, signal } from '@angular/core';
@@ -11,9 +9,8 @@ import {
   type TicketDto,
   type TrailerDto,
 } from '@abastos/shared';
-import initSqlJs, { type Database } from 'sql.js';
+import { nuevoMotor } from '../../../../testing/sqlite-de-prueba';
 import { ABRIR_SQLITE, BaseLocalService } from '../base-local.service';
-import type { MotorSqlite, ValorSql } from '../motor-sqlite';
 import { guardarSnapshot } from '../snapshot-local';
 import { mensajeDeError } from '../../errores';
 import type { Lectura } from '../../lectura';
@@ -24,44 +21,9 @@ import {
   liquidacionEsLocal,
 } from './lecturas-locales.service';
 
-// Se busca desde la carpeta donde corren las pruebas (frontend/), como lo haría Node.
-const rutaWasm = createRequire(`${process.cwd()}/`).resolve('sql.js/dist/sql-wasm.wasm');
-const wasm = new Uint8Array(readFileSync(rutaWasm)).buffer;
-
-/** SQLite de verdad (sql.js en memoria), para probar las consultas completas. */
-class MotorSqlJs implements MotorSqlite {
-  constructor(private readonly db: Database) {}
-  async ejecutarScript(sql: string): Promise<void> {
-    this.db.exec(sql);
-  }
-  async ejecutar(sql: string, valores: readonly ValorSql[]): Promise<number> {
-    this.db.run(sql, [...valores]);
-    return this.db.getRowsModified();
-  }
-  async consultar<T>(sql: string, valores: readonly ValorSql[]): Promise<T[]> {
-    const st = this.db.prepare(sql);
-    st.bind([...valores]);
-    const filas: T[] = [];
-    while (st.step()) filas.push(st.getAsObject() as T);
-    st.free();
-    return filas;
-  }
-  async iniciarTransaccion(): Promise<void> {
-    this.db.exec('BEGIN');
-  }
-  async confirmarTransaccion(): Promise<void> {
-    this.db.exec('COMMIT');
-  }
-  async revertirTransaccion(): Promise<void> {
-    this.db.exec('ROLLBACK');
-  }
-  async guardar(): Promise<void> {}
-}
-
 /** TestBed con SQLite en memoria (vacía, ya migrada al abrir) y HTTP de prueba. */
 async function configurar() {
-  const SQL = await initSqlJs({ wasmBinary: wasm });
-  const motor = new MotorSqlJs(new SQL.Database());
+    const motor = await nuevoMotor();
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),

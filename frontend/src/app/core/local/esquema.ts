@@ -86,4 +86,23 @@ export const MIGRACIONES: readonly Migracion[] = [
       );
     `,
   },
+  {
+    version: 2,
+    descripcion: 'Cola de operaciones por subir',
+    sql: `
+      -- Lo que la tablet hizo y falta mandar a POST /api/sync, en orden de captura (seq).
+      -- Las que el servidor confirma se borran; las rechazadas se quedan para revisarlas.
+      CREATE TABLE cola (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        tipo TEXT NOT NULL,
+        creada_en TEXT NOT NULL,
+        datos TEXT NOT NULL,
+        estado TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (estado IN ('PENDIENTE', 'RECHAZADA')),
+        motivo TEXT,
+        intentos INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX idx_cola_estado ON cola (estado, seq);
+    `,
+  },
 ];
