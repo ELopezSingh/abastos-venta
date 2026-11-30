@@ -34,6 +34,9 @@ export function operacionDeFila(fila: FilaCola): {
   return { id: fila.id, tipo: fila.tipo, creadaEn: fila.creada_en, datos: JSON.parse(fila.datos) };
 }
 
+/** "1 operación", "3 operaciones". */
+export const textoOperaciones = (n: number) => `${n} ${n === 1 ? 'operación' : 'operaciones'}`;
+
 /** Operaciones que faltan por subir (pendientes y rechazadas). */
 export async function contarCola(l: Lector): Promise<{ pendientes: number; rechazadas: number }> {
   const [fila] = await l.consultar<{ pendientes: number; rechazadas: number }>(

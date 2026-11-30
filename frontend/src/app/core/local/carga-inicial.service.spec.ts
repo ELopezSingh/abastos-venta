@@ -44,8 +44,8 @@ describe('CargaInicialService', () => {
        VALUES ('op-1', 'ticket.cancelar', '2026-11-30T17:00:00.000Z', '{}')`,
     );
 
-    await expect(carga.cargar()).rejects.toThrow(/1 operaciones sin subir/);
-    expect(carga.error()).toContain('1 operaciones sin subir');
+    await expect(carga.cargar()).rejects.toThrow(/1 operación sin subir/);
+    expect(carga.error()).toContain('1 operación sin subir');
     http.expectNone('/api/sync/snapshot');
   });
 

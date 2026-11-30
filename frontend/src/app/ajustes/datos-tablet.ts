@@ -3,6 +3,8 @@ import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { formatearFolio } from '@abastos/shared';
 import { BaseLocalService } from '../core/local/base-local.service';
 import { CargaInicialService } from '../core/local/carga-inicial.service';
+import { textoOperaciones } from '../core/local/escrituras/cola';
+import { EstadoColaService } from '../core/local/escrituras/estado-cola.service';
 import { META } from '../core/local/snapshot-local';
 import { ConexionService } from '../core/pwa/conexion.service';
 
@@ -41,19 +43,37 @@ const SQL_RESUMEN = `
             <p class="aviso">La tablet todavía no tiene los datos del servidor.</p>
           }
         }
+        @if (cola.sinSubir(); as n) {
+          <div class="pendientes" role="status">
+            <p>
+              <strong>{{ textoOperaciones(n) }} sin subir al servidor.</strong>
+              Se suben solas cuando hay señal.
+            </p>
+            @if (cola.cuenta()?.rechazadas; as rechazadas) {
+              <p>{{ textoOperaciones(rechazadas) }} rechazadas por el servidor.</p>
+            }
+            <p>No desinstales la app ni borres sus datos: se perderían.</p>
+          </div>
+        } @else if (cola.sinSubir() === 0) {
+          <p class="aviso">Todo lo capturado en la tablet está subido al servidor.</p>
+        }
         @if (carga.cargando()) {
           <p class="aviso">Cargando los datos del servidor…</p>
         }
         @if (carga.error(); as mensaje) {
           <p class="error" role="alert">{{ mensaje }}</p>
         }
-        @if (!conexion.enLinea()) {
+        @if (cola.sinSubir()) {
+          <p class="aviso">
+            Para volver a cargar, primero deben subirse las operaciones pendientes.
+          </p>
+        } @else if (!conexion.enLinea()) {
           <p class="aviso">Sin conexión: podrás cargar los datos cuando regrese la señal.</p>
         }
         <button
           type="button"
           class="boton boton--secundario boton--ancho"
-          [disabled]="carga.cargando() || !conexion.enLinea()"
+          [disabled]="carga.cargando() || !conexion.enLinea() || cola.sinSubir() !== 0"
           (click)="cargar()"
         >
           {{
@@ -95,6 +115,14 @@ const SQL_RESUMEN = `
     .pie {
       font-size: 0.85rem;
     }
+    .pendientes {
+      display: grid;
+      gap: 0.25rem;
+      padding: 0.75rem;
+      border-radius: var(--radio-chico);
+      background: #fef3c7;
+      color: #78350f;
+    }
     .error {
       padding: 0.75rem;
       border-radius: var(--radio-chico);
@@ -108,6 +136,8 @@ export class DatosTablet {
   protected readonly base = inject(BaseLocalService);
   protected readonly carga = inject(CargaInicialService);
   protected readonly conexion = inject(ConexionService);
+  protected readonly cola = inject(EstadoColaService);
+  protected readonly textoOperaciones = textoOperaciones;
   protected readonly resumen = signal<Resumen | null>(null);
   protected readonly formatearFolio = formatearFolio;
 

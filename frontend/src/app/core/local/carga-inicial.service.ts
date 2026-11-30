@@ -6,7 +6,7 @@ import { AuthService } from '../auth/auth.service';
 import { META, guardarSnapshot } from './snapshot-local';
 import { AvisoParaUsuario, mensajeDeError } from '../errores';
 import { BaseLocalService } from './base-local.service';
-import { contarCola } from './escrituras/cola';
+import { contarCola, textoOperaciones } from './escrituras/cola';
 
 /**
  * Carga inicial de la tablet con GET /api/sync/snapshot: al instalarla, al
@@ -68,7 +68,7 @@ export class CargaInicialService {
       const { pendientes, rechazadas } = await this.base.leer(contarCola);
       if (pendientes + rechazadas > 0) {
         throw new AvisoParaUsuario(
-          `La tablet tiene ${pendientes + rechazadas} operaciones sin subir al servidor. ` +
+          `La tablet tiene ${textoOperaciones(pendientes + rechazadas)} sin subir al servidor. ` +
             'Se pueden volver a cargar los datos cuando todas estén subidas.',
         );
       }

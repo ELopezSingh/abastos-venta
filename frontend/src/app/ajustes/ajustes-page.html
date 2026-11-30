@@ -4,15 +4,28 @@
 
 <section class="bloque" aria-labelledby="titulo-cuenta">
   <h2 id="titulo-cuenta">Cuenta</h2>
-  <p>Sesión iniciada como <strong>{{ auth.usuario() }}</strong></p>
+  <p>
+    Sesión iniciada como <strong>{{ auth.usuario() }}</strong>
+  </p>
 
   @if (!confirmando()) {
-    <button type="button" class="boton boton--secundario boton--ancho" (click)="confirmando.set(true)">
+    <button
+      type="button"
+      class="boton boton--secundario boton--ancho"
+      (click)="confirmando.set(true)"
+    >
       Cerrar sesión
     </button>
   } @else {
     <div class="confirmacion">
       <p><strong>¿Cerrar sesión?</strong></p>
+
+      @if (cola?.sinSubir(); as n) {
+        <p class="pendientes" role="status">
+          La tablet tiene <strong>{{ textoOperaciones(n) }} sin subir</strong>. Se quedan guardadas
+          y se suben cuando vuelvas a iniciar sesión.
+        </p>
+      }
 
       @if (!conexion.enLinea()) {
         <p class="aviso">Sin conexión. Podrás cerrar sesión cuando regrese la señal.</p>
@@ -22,7 +35,12 @@
       }
 
       <div class="acciones">
-        <button type="button" class="boton boton--secundario" [disabled]="saliendo()" (click)="cancelar()">
+        <button
+          type="button"
+          class="boton boton--secundario"
+          [disabled]="saliendo()"
+          (click)="cancelar()"
+        >
           Cancelar
         </button>
         <button

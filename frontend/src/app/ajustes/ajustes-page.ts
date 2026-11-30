@@ -4,6 +4,8 @@ import { ConexionService } from '../core/pwa/conexion.service';
 import { esErrorDeConexion } from '../core/pwa/errores-red';
 import { DatosTablet } from './datos-tablet';
 import { BASE_LOCAL } from '../core/captura';
+import { textoOperaciones } from '../core/local/escrituras/cola';
+import { EstadoColaService } from '../core/local/escrituras/estado-cola.service';
 
 @Component({
   selector: 'app-ajustes-page',
@@ -16,6 +18,9 @@ export class AjustesPage {
 
   protected readonly auth = inject(AuthService);
   protected readonly conexion = inject(ConexionService);
+  /** Solo en la tablet: lo que falta subir, para advertir antes de cerrar sesión. */
+  protected readonly cola = BASE_LOCAL ? inject(EstadoColaService) : null;
+  protected readonly textoOperaciones = textoOperaciones;
 
   protected readonly confirmando = signal(false);
   protected readonly saliendo = signal(false);
