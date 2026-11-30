@@ -13,17 +13,17 @@ Estado actual, decisiones y registro de trabajo de la app de ventas. Complementa
 
 ## Estado actual
 
-*Actualizado: 26 de noviembre de 2026 (paso 4: parte 4a terminada)*
+*Actualizado: 30 de noviembre de 2026 (paso 4: parte 4b terminada)*
 
 | | |
 |---|---|
 | **Producción** | v1.3.0 en Railway (rama `main`), desplegada y verificada el 13 nov 2026, con su tag `v1.3.0` en GitHub. La web sigue capturando (`capturaHabilitada: true`) hasta que el tío tenga la tablet. |
 | **Uso real** | El tío ya captura ventas reales en producción, por ahora desde la web en el iPhone. |
-| **Dispositivos** | APK de la tablet (rama `feature/tablet-sin-conexion`, `versionCode 2`) firmado con la llave de release y probado en un teléfono Android; apunta a producción, pero solo lee (snapshot). No se capturan vales con él hasta la 4d. La tablet Samsung del tío y la impresora están pendientes de compra/definición. La web se usa desde el iPhone. |
+| **Dispositivos** | APK de la tablet (rama `feature/tablet-sin-conexion`, `versionCode 3`, `1.4.0-dev`) firmado con la llave de release nueva y probado en un teléfono Android: las pantallas de operación leen de SQLite y funcionan en modo avión. Apunta a producción; no se capturan vales, cierres ni cancelaciones con él hasta la 4d. La tablet Samsung del tío y la impresora están pendientes de compra/definición. La web se usa desde el iPhone. |
 | **Desarrollo** | PostgreSQL local con pgAdmin 4, con una copia restaurada del respaldo de producción. |
-| **Siguiente paso** | 4b: lectura local (Trailers activos, Vales y Resumen de hoy y Liquidación de activos desde SQLite con las reglas de `shared`). Se diseña antes de programar, en un chat nuevo. |
+| **Siguiente paso** | 4c: escritura local y cola de operaciones (migración v2 con la `cola`; vender, cancelar, registrar, cerrar y reabrir guardan en SQLite y encolan; se quita el puente de la 4b). Se diseña antes de programar. |
 | **Pendiente de git** | El paso 4 se trabaja en `feature/tablet-sin-conexion` (desde `develop`). |
-| **Para el paso 4** | Partes: 4a SQLite, snapshot y firma ✅ · 4b lectura local · 4c escritura local y cola · 4d envío de la cola, reloj y sesión · 4e rechazadas (reintentar, descartar, reconstruir) · 4f apagar REST de escritura, `capturaHabilitada: false` en la web y publicar. |
+| **Para el paso 4** | Partes: 4a SQLite, snapshot y firma ✅ · 4b lectura local ✅ · 4c escritura local y cola · 4d envío de la cola, reloj y sesión · 4e rechazadas (reintentar, descartar, reconstruir) · 4f apagar REST de escritura, `capturaHabilitada: false` en la web y publicar. |
 
 ### Plan: la tablet captura sin conexión
 
@@ -84,10 +84,26 @@ Estado actual, decisiones y registro de trabajo de la app de ventas. Complementa
 | 2026-11-13 | Esquema local: dinero en centavos, comisión en centésimas (10 % = 1000), fechas ISO UTC como texto, versión en `PRAGMA user_version`. `ticket_detalle` guarda trailer, producto, color y tamaño, sin llave foránea al manifiesto. La `cola` llega como migración v2 en la 4c. | El snapshot puede traer un vale con una línea de un trailer cerrado que no está en la tablet; así cada vale se muestra solo. La v2 prueba las migraciones sobre una base con datos. |
 | 2026-11-17 | `jeep-sqlite` 2.8.0 y `sql.js` 1.12.0 fijados en versión exacta; `copiar-wasm.mjs` revisa que coincidan. | `jeep-sqlite` trae adentro el JavaScript de sql.js 1.11/1.12; el `.wasm` de otra versión (npm había instalado 1.16.0) falla con `LinkError`. |
 | 2026-11-17 | Carga inicial: automática en cuanto hay sesión si la base no tiene datos del servidor (`meta.snapshot_cargado_en`), con reintento al recuperar la señal; botón en Ajustes para volver a cargar. Reemplaza las 4 tablas en una sola transacción. En la 4c, volver a cargar se bloquea si hay operaciones pendientes. | Instalar o reinstalar la tablet no debe requerir pasos manuales; si algo falla a la mitad, la tablet queda como estaba. |
+| 2026-11-26 | El snapshot trae, además de los trailers activos y sus vales, todos los vales de hoy y los trailers cerrados que llegaron o vendieron hoy. | Si un trailer se cerró hoy antes de cargar (por ejemplo, al reconstruir a media jornada), sin esto el resumen y los vales de hoy saldrían incompletos en la tablet. Sale a producción con la v1.4.0. |
+| 2026-11-26 | Lectura en la tablet: un día se lee de SQLite si es el de la última carga del snapshot (`meta.snapshot_cargado_en`) o posterior; los anteriores, en línea. La liquidación es local si el trailer está activo o se cerró después de la carga. La pestaña de cerrados sigue en línea hasta la 4c. | Desde la carga la tablet tiene todo lo del día; los cerrados que trae el snapshot pueden tener ventas de días que no están en la tablet. Volver a cargar vacía las tablas, por eso el límite es la última carga y no la instalación. |
+| 2026-11-26 | Sin datos del servidor, Trailers activos, Vender y Vales y Resumen de hoy muestran un aviso en lugar de consultar en línea (`AvisoParaUsuario`); los días anteriores siguen en línea. | Las pantallas de operación no mezclan fuentes sin avisar; el aviso se quita solo al terminar la carga. |
+| 2026-11-27 | Las pantallas no cambian: `TrailersApi`, `ValesApi` y `ResumenApi` devuelven `Lectura<T>`, que cumplen `httpResource` (web) y `lectura()` (tablet). Las lecturas locales se recargan con `BaseLocalService.version`. | La web queda igual y la tablet usa el mismo código de pantallas; recargar con `reload()` no vacía la lista mientras se vuelve a leer. |
+| 2026-11-27 | TEMPORAL (4b): en la tablet, después de guardar por REST se vuelve a cargar el snapshot (`recargarTrasGuardar`). Se quita en la 4c. | Mientras la tablet guarde en el servidor, lo que lee de su base debe coincidir con él. |
+| 2026-11-30 | Llave de release nueva para el APK; la anterior no se encontró. La app de pruebas se desinstaló una vez. La ruta y el alias de la llave se anotan en el gestor, junto con sus contraseñas, y el archivo tiene respaldo en dos lugares. | La tablet del tío todavía no tiene la app y aún no hay cola: cambiar de llave ahora no pierde nada. Después, perder la llave obligaría a desinstalar y borraría las ventas pendientes de subir. |
 
 ---
 
 ## Registro
+
+### 2026-11-26 al 2026-11-30 — Paso 4: 4b.1 a 4b.4, parte 4b terminada
+
+- **4b.1**: `core/local/lecturas/lecturas-sql.ts`: consultas de trailers, vales del día, resumen del día y liquidación, y su conversión a los DTOs del API con las reglas de `shared` (12 pruebas). `BaseLocalService.version` sube con cada cambio guardado y reemplaza a `CargaInicialService.cargas`. Se comprobó con SQLite real que un snapshot guardado y leído de vuelta da los mismos `TrailerDto` y `TicketDto`.
+- **4b.2**: el snapshot trae completo el día de hoy (vales de hoy y trailers cerrados que llegaron o vendieron hoy). `probar-sync.ts` con 5 comprobaciones nuevas; comparado antes/después contra la copia local de producción.
+- **4b.3**: `core/lectura.ts` (`Lectura<T>` y `lectura()`), `LecturasLocalesService` (decide entre SQLite y servidor), los tres `*.api.ts` usan la lectura local con `baseLocal`, `BaseLocalService.leer()` y el puente temporal de escrituras. 7 pruebas con SQLite real (sql.js) y `@types/sql.js` como devDependency. La web no cambia (mismo `main` en el build).
+- **4b.4**: aviso de "sin datos" (`AvisoParaUsuario`, `fuenteDelDia`). `versionCode 3` y `versionName "1.4.0-dev"` (el `versionName` seguía en `"1.0"`). 55 pruebas del frontend.
+- Validado con `npm run dev:tablet` contra la web: mismas cifras en Trailers, Vales, Resumen y Liquidación; sin peticiones al API en esas pantallas; días anteriores en línea; aviso sin datos y carga automática al volver el servidor; venta, cierre y reapertura con el puente.
+- APK firmado con la llave de release nueva e instalado en el teléfono (se desinstaló la app firmada con la llave anterior): carga del snapshot de producción y pantallas de operación en modo avión.
+- Problemas encontrados y resueltos: un `.spec.ts` vacío con otro nombre hacía fallar `ng test` ("No test suite found"); el modo "Offline" de DevTools no sirve en `dev:tablet` porque no hay service worker; en Edge, "Request conditions" no reconoce `*/api/*`; no se encontró la llave de release anterior.
 
 ### 2026-11-26 — Paso 4: 4a.4, parte 4a terminada
 
@@ -184,3 +200,7 @@ Estado actual, decisiones y registro de trabajo de la app de ventas. Complementa
 - Con el servidor de desarrollo de Angular, usar `jeep-sqlite/dist/components` y no `jeep-sqlite/loader` (la carga *lazy* nunca termina).
 - En un `provideAppInitializer` asíncrono, todos los `inject()` van antes del primer `await`.
 - Editar con fin de línea LF: un archivo guardado en CRLF aparece reescrito completo en `git diff`.
+- En `npm run dev:tablet` no hay service worker: con "Offline" en DevTools la página ni siquiera carga. Para simular que el servidor no contesta, bloquear el API en DevTools o correr solo `npm run dev:web-tablet` (sin backend).
+- En Edge y Chrome recientes, el bloqueo de peticiones está en "Request conditions" y usa la sintaxis de URL Pattern: `http://localhost:4200/api/*`, no `*/api/*`. Confirmar en la pestaña Red que las peticiones salgan bloqueadas.
+- Al crear la llave de release, anotar en el gestor la ruta del archivo y el alias junto con las contraseñas, y respaldar el archivo en dos lugares en ese momento.
+- Un archivo `.spec.ts` vacío hace fallar `ng test` con "No test suite found": revisar el nombre y el contenido de los archivos nuevos.
