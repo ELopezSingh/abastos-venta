@@ -230,6 +230,35 @@ describe('LecturasLocalesService', () => {
     }
   });
 
+  it('cerrados en la tablet: solo los cerrados después de la carga, con búsqueda', async () => {
+    // tr-1 se cierra en la tablet; tr-2 se cerró antes de la carga (vino porque vendió hoy).
+    await TestBed.inject(BaseLocalService).ejecutar(
+      "UPDATE trailers SET estado = 'CERRADO', fecha_cierre = '2026-11-26T19:00:00.000Z' WHERE id = 'tr-1'",
+    );
+
+    const todos = await servicio.cerradosEnTablet('');
+    expect(todos.trailers).toEqual([
+      {
+        id: 'tr-1',
+        viaje: 'HORTI-01',
+        numero: 'T-46',
+        invernadero: 'Invernadero',
+        placa: 'ABC-123',
+        fechaLlegada: '2026-11-26T14:00:00.000Z',
+        fechaCierre: '2026-11-26T19:00:00.000Z',
+        cajas: 100,
+        vendidas: 3,
+      },
+    ]);
+    // tr-2 no: la tablet no tiene todas sus ventas; se toma de la lista en línea.
+    expect([...todos.ids]).toEqual(['tr-1']);
+
+    expect((await servicio.cerradosEnTablet('t-46')).trailers).toHaveLength(1);
+    expect((await servicio.cerradosEnTablet('horti')).trailers).toHaveLength(1);
+    expect((await servicio.cerradosEnTablet('zzz')).trailers).toEqual([]);
+    expect((await servicio.cerradosEnTablet('%')).trailers).toEqual([]);
+  });
+
   it('vuelve a leer sola cuando cambia la base', async () => {
     const l = crear(() => servicio.trailers(signal('ACTIVO')));
     await esperar(l);

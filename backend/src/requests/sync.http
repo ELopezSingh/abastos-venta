@@ -20,3 +20,6 @@ Content-Type: application/json
 
 ###
 GET {{api}}/sync/snapshot
+
+### Trailer completo para la tablet (reabrir)
+GET {{api}}/sync/trailers/021e3d34-8294-4bcf-b855-59c59e33b766

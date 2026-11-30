@@ -58,6 +58,16 @@ export interface SnapshotDto {
   tickets: TicketDto[];
 }
 
+/**
+ * Un trailer con todos sus vales (vigentes y cancelados), para que la tablet
+ * lo tenga completo (GET /api/sync/trailers/:id). Se usa al reabrir un
+ * trailer cerrado que la tablet no tiene completo.
+ */
+export interface TrailerParaTabletDto {
+  trailer: TrailerDto;
+  tickets: TicketDto[];
+}
+
 // ---------- Consulta desde la web ----------
 
 /** Estado de la sincronización (GET /api/sync/estado). */

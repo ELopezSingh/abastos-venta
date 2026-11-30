@@ -13,6 +13,7 @@ import type {
   RespuestaSyncDto,
   ResultadoOperacionDto,
   SnapshotDto,
+  TrailerParaTabletDto
 } from '@abastos/shared';
 import type { ZodError } from 'zod';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -248,6 +249,25 @@ export async function snapshot(): Promise<SnapshotDto> {
       isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
       timeout: 30_000,
     },
+  );
+}
+
+/**
+ * Un trailer con todos sus vales, para que la tablet lo tenga completo antes
+ * de reabrirlo (los cerrados antiguos no vienen en el snapshot).
+ */
+export async function trailerParaTablet(id: string): Promise<TrailerParaTabletDto> {
+  // REPEATABLE READ: el trailer y sus vales se leen en el mismo instante.
+  return prisma.$transaction(
+    async (tx) => {
+      const [trailer] = await buscarTrailers(tx, { id });
+      if (!trailer) throw new AppError(404, 'No existe ese trailer');
+      const tickets = await buscarTickets(tx, {
+        detalles: { some: { manifiestoDetalle: { trailerId: id } } },
+      });
+      return { trailer, tickets };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );
 }
 

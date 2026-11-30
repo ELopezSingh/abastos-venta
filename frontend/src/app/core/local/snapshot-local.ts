@@ -1,4 +1,4 @@
-import { aCentavos, type SnapshotDto, type TicketDto, type TrailerDto } from '@abastos/shared';
+import { aCentavos, type SnapshotDto, type TicketDto, type TrailerDto, type TrailerParaTabletDto } from '@abastos/shared';
 import type { BaseLocalService } from './base-local.service';
 import type { ValorSql } from './motor-sqlite';
 
@@ -20,10 +20,13 @@ const isoUtc = (fecha: string) => new Date(fecha).toISOString();
 /** Porcentaje con 2 decimales → centésimas exactas (12.5 % → 1250). */
 export const aCentesimas = (porcentaje: number) => Math.round(porcentaje * 100);
 
-function sentenciasTrailer(t: TrailerDto): Sentencia[] {
+/** `INSERT OR IGNORE` deja lo que la tablet ya tenga (por ejemplo, un vale de hoy). */
+type Insertar = 'INSERT' | 'INSERT OR IGNORE';
+
+function sentenciasTrailer(t: TrailerDto, insertar: Insertar = 'INSERT'): Sentencia[] {
   return [
     {
-      sql: `INSERT INTO trailers (id, viaje, placa, numero, invernadero, chofer, anden,
+      sql: `${insertar} INTO trailers (id, viaje, placa, numero, invernadero, chofer, anden,
               costo_anden, flete, descarga, comision_centesimas, fecha_llegada, fecha_cierre, estado)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       valores: [
@@ -44,22 +47,22 @@ function sentenciasTrailer(t: TrailerDto): Sentencia[] {
       ],
     },
     ...t.manifiesto.map((l) => ({
-      sql: `INSERT INTO manifiesto_detalle (id, trailer_id, producto, color, tamano, cajas)
+      sql: `${insertar} INTO manifiesto_detalle (id, trailer_id, producto, color, tamano, cajas)
             VALUES (?, ?, ?, ?, ?, ?)`,
       valores: [l.id, t.id, l.producto, l.color, l.tamano, l.cajas],
     })),
   ];
 }
 
-function sentenciasTicket(v: TicketDto): Sentencia[] {
+function sentenciasTicket(v: TicketDto, insertar: Insertar = 'INSERT'): Sentencia[] {
   return [
     {
-      sql: `INSERT INTO tickets (id, folio, fecha, cliente_nombre, total, estado)
+      sql: `${insertar} INTO tickets (id, folio, fecha, cliente_nombre, total, estado)
             VALUES (?, ?, ?, ?, ?, ?)`,
       valores: [v.id, v.folio, isoUtc(v.fecha), v.clienteNombre, aCentavos(v.total), v.estado],
     },
     ...v.lineas.map((d) => ({
-      sql: `INSERT INTO ticket_detalle (id, ticket_id, manifiesto_detalle_id, trailer_id,
+      sql: `${insertar} INTO ticket_detalle (id, ticket_id, manifiesto_detalle_id, trailer_id,
               trailer_numero, trailer_anden, producto, color, tamano, cajas, precio_caja, subtotal)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       valores: [
@@ -94,11 +97,23 @@ export function sentenciasDeSnapshot(snap: SnapshotDto, cargadoEn: Date): Senten
     { sql: 'DELETE FROM tickets', valores: [] },
     { sql: 'DELETE FROM manifiesto_detalle', valores: [] },
     { sql: 'DELETE FROM trailers', valores: [] },
-    ...snap.trailers.flatMap(sentenciasTrailer),
-    ...snap.tickets.flatMap(sentenciasTicket),
+    ...snap.trailers.flatMap((t) => sentenciasTrailer(t)),
+    ...snap.tickets.flatMap((v) => sentenciasTicket(v)),
     meta(META.snapshotGeneradoEn, isoUtc(snap.generadoEn)),
     meta(META.ultimoFolioServidor, String(snap.ultimoFolio)),
     meta(META.snapshotCargadoEn, cargadoEn.toISOString()),
+  ];
+}
+
+/**
+ * Sentencias que agregan un trailer completo (con todos sus vales) a la base,
+ * sin tocar lo que la tablet ya tenga: lo suyo puede ser más nuevo (un vale
+ * cancelado sin señal, por ejemplo). Va antes de reabrirlo.
+ */
+export function sentenciasDeTrailerParaTablet(dto: TrailerParaTabletDto): Sentencia[] {
+  return [
+    ...sentenciasTrailer(dto.trailer, 'INSERT OR IGNORE'),
+    ...dto.tickets.flatMap((v) => sentenciasTicket(v, 'INSERT OR IGNORE')),
   ];
 }
 

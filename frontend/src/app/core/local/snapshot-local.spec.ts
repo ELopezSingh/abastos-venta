@@ -1,5 +1,10 @@
 import type { SnapshotDto, TicketDto, TrailerDto } from '@abastos/shared';
-import { META, sentenciasDeSnapshot, type Sentencia } from './snapshot-local';
+import {
+  META,
+  sentenciasDeSnapshot,
+  sentenciasDeTrailerParaTablet,
+  type Sentencia,
+} from './snapshot-local';
 
 const trailer: TrailerDto = {
   id: 'tr-1',
@@ -148,5 +153,21 @@ describe('sentenciasDeSnapshot', () => {
   it('no deja nada fuera', () => {
     // 4 borrados + trailer + línea + vale + detalle + 3 de meta
     expect(sentencias).toHaveLength(11);
+  });
+});
+
+describe('sentenciasDeTrailerParaTablet', () => {
+  it('agrega el trailer y sus vales sin reemplazar lo que la tablet ya tenga', () => {
+    const sentencias = sentenciasDeTrailerParaTablet({ trailer, tickets: [vale] });
+    expect(sentencias.map((s) => s.sql.split('(')[0].trim())).toEqual([
+      'INSERT OR IGNORE INTO trailers',
+      'INSERT OR IGNORE INTO manifiesto_detalle',
+      'INSERT OR IGNORE INTO tickets',
+      'INSERT OR IGNORE INTO ticket_detalle',
+    ]);
+    // Mismos valores que la carga del snapshot.
+    expect(sentencias[0].valores).toEqual(
+      insercion(sentenciasDeSnapshot(snapshot, cargadoEn), 'trailers').valores,
+    );
   });
 });

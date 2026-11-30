@@ -10,7 +10,10 @@ import { Observable, firstValueFrom } from 'rxjs';
 import { BASE_LOCAL } from '../core/captura';
 import type { Lectura } from '../core/lectura';
 import { EscrituraLocalService } from '../core/local/escrituras/escritura-local.service';
-import { LecturasLocalesService } from '../core/local/lecturas/lecturas-locales.service';
+import {
+  LecturasLocalesService,
+  type CerradosEnTablet,
+} from '../core/local/lecturas/lecturas-locales.service';
 
 const URL = '/api/trailers';
 
@@ -37,6 +40,15 @@ export class TrailersApi {
     });
   }
 
+  /**
+   * Solo en la tablet: los cerrados que tiene completos y los ids que no se
+   * deben repetir de la lista en línea. En la web, nada.
+   */
+  cerradosEnTablet(q: string): Promise<CerradosEnTablet> {
+    if (this.local) return this.local.cerradosEnTablet(q);
+    return Promise.resolve({ trailers: [], ids: new Set() });
+  }
+
   crear(datos: CrearTrailerInput): Promise<TrailerDto> {
     if (this.escritura) return this.escritura.crearTrailer(datos);
     return firstValueFrom(this.http.post<TrailerDto>(URL, datos));
@@ -48,7 +60,7 @@ export class TrailersApi {
   }
 
   reabrir(id: string): Promise<TrailerDto> {
-    if (this.escritura) return this.escritura.cambiarEstadoTrailer(id, 'ACTIVO');
+        if (this.escritura) return this.escritura.reabrirTrailer(id);
     return firstValueFrom(this.http.post<TrailerDto>(`${URL}/${id}/reabrir`, {}));
   }
 }

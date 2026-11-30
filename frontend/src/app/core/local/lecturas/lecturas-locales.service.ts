@@ -8,6 +8,7 @@ import {
   type ResumenDiaDto,
   type TicketDto,
   type TrailerDto,
+  type TrailerCerradoDto
 } from '@abastos/shared';
 import { firstValueFrom } from 'rxjs';
 import { AvisoParaUsuario } from '../../errores';
@@ -25,6 +26,10 @@ import {
   consultasValesDelDia,
   type Consulta,
   type FilaTrailer,
+  aTrailerCerradoDtos,
+  consultaCerradosEnTablet,
+  consultaIdsCompletos,
+  type FilaTrailerCerrado
 } from './lecturas-sql';
 
 export const MENSAJE_SIN_DATOS =
@@ -62,12 +67,29 @@ export function liquidacionEsLocal(
 
 const consultar = <T>(l: Lector, c: Consulta) => l.consultar<T>(c.sql, c.valores);
 
-async function leerCargadoEn(l: Lector): Promise<string | null> {
+export async function leerCargadoEn(l: Lector): Promise<string | null> {
   const [fila] = await l.consultar<{ valor: string | null }>(
     'SELECT valor FROM meta WHERE clave = ?',
     [META.snapshotCargadoEn],
   );
   return fila?.valor ?? null;
+}
+
+/** Si la tablet tiene el trailer con todas sus ventas (ver `liquidacionEsLocal`). */
+export async function trailerCompletoEnTablet(l: Lector, id: string): Promise<boolean> {
+  const [trailer] = await l.consultar<Pick<FilaTrailer, 'estado' | 'fecha_cierre'>>(
+    'SELECT estado, fecha_cierre FROM trailers WHERE id = ?',
+    [id],
+  );
+  return !!trailer && liquidacionEsLocal(trailer, await leerCargadoEn(l));
+}
+
+/** Lo que la pestaña Cerrados toma de la tablet. */
+export interface CerradosEnTablet {
+  /** Cerrados después de la última carga (algunos quizá aún sin subir). */
+  trailers: TrailerCerradoDto[];
+  /** Trailers que la tablet tiene completos: no se repiten de la lista en línea. */
+  ids: ReadonlySet<string>;
 }
 
 function sinDatos(): never {
@@ -162,6 +184,21 @@ export class LecturasLocalesService {
         return datos ? { datos } : this.remoto(`/api/resumen/trailers/${id}`);
       },
       recargarCon: this.base.version,
+    });
+  }
+
+  /**
+   * Cerrados de la tablet para la pestaña Cerrados (con la misma búsqueda),
+   * y los ids que hay que quitar de la lista en línea: la tablet sabe más de
+   * ellos (por ejemplo, un trailer reabierto que aún no se sube).
+   */
+  cerradosEnTablet(q: string): Promise<CerradosEnTablet> {
+    return this.base.leer(async (l) => {
+      const cargadoEn = await leerCargadoEn(l);
+      if (cargadoEn === null) return { trailers: [], ids: new Set<string>() };
+      const filas = await consultar<FilaTrailerCerrado>(l, consultaCerradosEnTablet(q, cargadoEn));
+      const ids = await consultar<{ id: string }>(l, consultaIdsCompletos(cargadoEn));
+      return { trailers: aTrailerCerradoDtos(filas), ids: new Set(ids.map((f) => f.id)) };
     });
   }
 

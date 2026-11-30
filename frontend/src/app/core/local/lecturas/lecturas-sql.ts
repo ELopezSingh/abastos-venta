@@ -11,6 +11,7 @@ import {
   type ResumenDiaDto,
   type TicketDto,
   type TrailerDto,
+  type TrailerCerradoDto
 } from '@abastos/shared';
 import type { ValorSql } from '../motor-sqlite';
 
@@ -199,6 +200,73 @@ export function aTrailerDtos(
       },
     };
   });
+}
+
+// ---------- Trailers cerrados (pestaña Cerrados) ----------
+
+export interface FilaTrailerCerrado {
+  id: string;
+  viaje: string | null;
+  numero: string;
+  invernadero: string;
+  placa: string;
+  fecha_llegada: string;
+  fecha_cierre: string | null;
+  cajas: number;
+  vendidas: number;
+}
+
+/** Texto para LIKE: busca en cualquier parte y trata % y _ como letras. */
+const patronLike = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * Cerrados que la tablet tiene completos: los que se cerraron después de la
+ * última carga. Mismo orden y búsqueda que GET /api/trailers/cerrados.
+ */
+export function consultaCerradosEnTablet(q: string, cargadoEn: string): Consulta {
+  const busqueda = q
+    ? `AND (${['viaje', 'numero', 'invernadero', 'placa']
+        .map((c) => `t.${c} LIKE ? ESCAPE '\\'`)
+        .join(' OR ')})`
+    : '';
+  return {
+    sql: `SELECT t.id, t.viaje, t.numero, t.invernadero, t.placa, t.fecha_llegada, t.fecha_cierre,
+            COALESCE((SELECT SUM(m.cajas) FROM manifiesto_detalle m WHERE m.trailer_id = t.id), 0)
+              AS cajas,
+            COALESCE((
+              SELECT SUM(d.cajas)
+              FROM ticket_detalle d
+              JOIN tickets k ON k.id = d.ticket_id
+              JOIN manifiesto_detalle m ON m.id = d.manifiesto_detalle_id
+              WHERE m.trailer_id = t.id AND k.estado = 'VIGENTE'
+            ), 0) AS vendidas
+          FROM trailers t
+          WHERE t.estado = 'CERRADO' AND t.fecha_cierre >= ? ${busqueda}
+          ORDER BY t.fecha_cierre DESC, t.fecha_llegada DESC, t.id DESC`,
+    valores: [cargadoEn, ...(q ? Array<string>(4).fill(patronLike(q)) : [])],
+  };
+}
+
+/** Ids de los trailers que la tablet tiene completos: activos o cerrados después de la carga. */
+export function consultaIdsCompletos(cargadoEn: string): Consulta {
+  return {
+    sql: "SELECT id FROM trailers WHERE estado = 'ACTIVO' OR fecha_cierre >= ?",
+    valores: [cargadoEn],
+  };
+}
+
+export function aTrailerCerradoDtos(filas: readonly FilaTrailerCerrado[]): TrailerCerradoDto[] {
+  return filas.map((t) => ({
+    id: t.id,
+    viaje: t.viaje,
+    numero: t.numero,
+    invernadero: t.invernadero,
+    placa: t.placa,
+    fechaLlegada: t.fecha_llegada,
+    fechaCierre: t.fecha_cierre,
+    cajas: t.cajas,
+    vendidas: t.vendidas,
+  }));
 }
 
 // ---------- Vales de un día ----------

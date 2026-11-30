@@ -11,6 +11,7 @@ import {
   listarRechazadas,
   sincronizar,
   snapshot,
+  trailerParaTablet,
 } from '../src/modules/sync/sync.service.js';
 
 let fallas = 0;
@@ -202,6 +203,27 @@ try {
     'un trailer cerrado ya no viene en el snapshot',
   );
 
+  // 6a. Un trailer cerrado se puede bajar completo para reabrirlo en la tablet.
+  const completo = await trailerParaTablet(trailerId);
+  comprobar(
+    completo.trailer.estado === 'CERRADO' &&
+      completo.tickets.some((x) => x.id === ticketId && x.estado === 'CANCELADO'),
+    'trailers/:id trae el trailer cerrado con todos sus vales, también los cancelados',
+  );
+  comprobar(
+    completo.tickets.length === 2 && completo.trailer.totales.vendidas === 8,
+    `trailers/:id trae sus 2 vales y sus existencias (${completo.tickets.length} vales, ${completo.trailer.totales.vendidas} vendidas)`,
+  );
+  try {
+    await trailerParaTablet(randomUUID());
+    comprobar(false, 'trailers/:id de un trailer que no existe responde 404');
+  } catch (e) {
+    comprobar(
+      (e as { status?: number }).status === 404,
+      'trailers/:id de un trailer que no existe responde 404',
+    );
+  }
+
   // 6b. Lo de hoy viene completo aunque su trailer ya esté cerrado.
   const ahora = new Date().toISOString();
   const valeLlegoHoy = randomUUID();
@@ -263,15 +285,15 @@ try {
   }
 } finally {
   // ---------- Limpieza ----------
-    await prisma.ticket.deleteMany({
-      where: {
-        detalles: {
-          some: { manifiestoDetalleId: { in: [rojo, lineaLlegoHoy, lineaVendioHoy] } },
-        },
+  await prisma.ticket.deleteMany({
+    where: {
+      detalles: {
+        some: { manifiestoDetalleId: { in: [rojo, lineaLlegoHoy, lineaVendioHoy] } },
       },
-    });
-    // Borra su manifiesto en cascada.
-    await prisma.trailer.deleteMany({ where: { id: { in: [trailerId, llegoHoy, vendioHoy] } } });
+    },
+  });
+  // Borra su manifiesto en cascada.
+  await prisma.trailer.deleteMany({ where: { id: { in: [trailerId, llegoHoy, vendioHoy] } } });
   await prisma.operacionSync.deleteMany({ where: { id: { in: opIds } } });
   await prisma.operacionRechazada.deleteMany({ where: { id: { in: opIds } } });
   if (contactoAntes) {

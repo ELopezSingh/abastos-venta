@@ -12,7 +12,10 @@ import {
   map,
   switchMap,
   tap,
+  from,
+  of
 } from 'rxjs';
+import type { CerradosEnTablet } from '../../core/local/lecturas/lecturas-locales.service';
 import { mensajeDeError, mensajeDeErrorAlGuardar } from '../../core/errores';
 import { TrailersApi } from '../trailers.api';
 import { AvisoConexionGuardar } from '../../core/pwa/aviso-conexion-guardar';
@@ -24,7 +27,13 @@ interface Pedido {
   desde: number;
 }
 
-/** Pestaña "Cerrados": tarjetas compactas, búsqueda y "Ver más". */
+const NADA_EN_TABLET: CerradosEnTablet = { trailers: [], ids: new Set() };
+
+/**
+ * Pestaña "Cerrados": tarjetas compactas, búsqueda y "Ver más".
+ * En la tablet, primero van los que cerró después de la última carga (aunque
+ * aún no se suban) y luego la lista en línea, sin los que la tablet ya tiene.
+ */
 @Component({
   selector: 'app-trailers-cerrados',
   imports: [RouterLink, DatePipe, DecimalPipe, AvisoConexionGuardar],
@@ -51,6 +60,8 @@ export class TrailersCerrados {
   /** Cada búsqueda o "Ver más" es un pedido; switchMap descarta respuestas viejas. */
   private readonly pedidos = new Subject<Pedido>();
   private ultimoPedido: Pedido = { q: '', desde: 0 };
+  /** Lo que la tablet aportó a la primera página (para filtrar las siguientes). */
+  private enTablet = NADA_EN_TABLET;
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -63,23 +74,39 @@ export class TrailersCerrados {
           this.error.set(null);
         }),
         switchMap((p) =>
-          this.api.cerrados(p.q, p.desde).pipe(
-            map((pagina) => ({ p, pagina })),
-            catchError((e) => {
-              this.error.set(mensajeDeError(e));
-              this.cargando.set(false);
-              return EMPTY;
-            }),
+          // Lo de la tablet solo hace falta en la primera página.
+          (p.desde === 0
+            ? from(this.api.cerradosEnTablet(p.q).catch(() => NADA_EN_TABLET))
+            : of(this.enTablet)
+          ).pipe(
+            tap((tablet) => (this.enTablet = tablet)),
+            switchMap((tablet) =>
+              this.api.cerrados(p.q, p.desde).pipe(
+                map((pagina) => ({
+                  p,
+                  tablet,
+                  enLinea: pagina.trailers.filter((t) => !tablet.ids.has(t.id)),
+                  siguiente: pagina.siguiente,
+                })),
+                catchError((e) => {
+                  // Sin señal se ven al menos los de la tablet.
+                  if (p.desde === 0) this.trailers.set(tablet.trailers);
+                  this.error.set(mensajeDeError(e));
+                  this.cargando.set(false);
+                  return EMPTY;
+                }),
+              ),
+            ),
           ),
         ),
         takeUntilDestroyed(destroyRef),
       )
-      .subscribe(({ p, pagina }) => {
+      .subscribe(({ p, tablet, enLinea, siguiente }) => {
         // Página 1 reemplaza la lista; las siguientes se agregan al final.
         this.trailers.update((actuales) =>
-          p.desde === 0 ? pagina.trailers : [...actuales, ...pagina.trailers],
+          p.desde === 0 ? [...tablet.trailers, ...enLinea] : [...actuales, ...enLinea],
         );
-        this.siguiente.set(pagina.siguiente);
+        this.siguiente.set(siguiente);
         this.cargando.set(false);
       });
 
