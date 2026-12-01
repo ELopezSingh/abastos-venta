@@ -1,4 +1,5 @@
 import { environment } from '../../environments/environment';
+import { InjectionToken } from '@angular/core';
 
 /**
  * true en el APK (la tablet captura) y false en la web (solo consulta).
@@ -15,3 +16,9 @@ export const RUTA_INICIO = CAPTURA_HABILITADA ? 'vender' : 'inicio';
  * web también captura (directo en el servidor).
  */
 export const BASE_LOCAL = environment.baseLocal;
+
+/** BASE_LOCAL como token, para que las pruebas cubran la tablet y la web. */
+export const MODO_BASE_LOCAL = new InjectionToken<boolean>('MODO_BASE_LOCAL', {
+  providedIn: 'root',
+  factory: () => BASE_LOCAL,
+});

@@ -1,18 +1,31 @@
-import { Component, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { BarraEstadoPwa } from './core/pwa/barra-estado-pwa';
 import { AuthService } from './core/auth/auth.service';
 import { CAPTURA_HABILITADA } from './core/captura';
 import { EstadoTablet } from './sincronizacion/estado-tablet';
+import { Component, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter, map } from 'rxjs';
+import { AvisoSesion } from './core/auth/aviso-sesion';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BarraEstadoPwa, EstadoTablet],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BarraEstadoPwa, EstadoTablet, AvisoSesion],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
 export class App {
   protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  /** En el login no hace falta el aviso de sesión vencida: ya lo explica la pantalla. */
+  protected readonly enLogin = toSignal(
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map((e) => e.urlAfterRedirects.startsWith('/login')),
+    ),
+    { initialValue: false },
+  );
 
   /** En la web se avisa cuándo sincronizó la tablet por última vez. */
   protected readonly avisoTablet = !CAPTURA_HABILITADA;

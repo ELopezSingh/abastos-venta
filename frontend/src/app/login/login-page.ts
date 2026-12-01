@@ -13,12 +13,13 @@ import { PrecargaService } from '../core/pwa/precarga.service';
   styleUrl: './login-page.css',
 })
 export class LoginPage {
-  private readonly auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly precarga = inject(PrecargaService);
   protected readonly conexion = inject(ConexionService);
 
-  protected readonly usuario = signal('');
+  // Con la sesión vencida (tablet), el usuario ya se conoce.
+  protected readonly usuario = signal(this.auth.usuario() ?? '');
   protected readonly contrasena = signal('');
   protected readonly enviando = signal(false);
   protected readonly error = signal<string | null>(null);

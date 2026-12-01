@@ -15,6 +15,9 @@
       </svg>
     </a>
   </header>
+  @if (auth.sesionVencida() && !enLogin()) {
+    <app-aviso-sesion />
+  }
   @if (avisoTablet) {
     <app-estado-tablet />
   }

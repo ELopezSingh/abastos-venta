@@ -11,5 +11,6 @@ export const sesionGuard: CanActivateFn = () => {
 export const invitadoGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  return auth.autenticado() ? router.createUrlTree(['/']) : true;
+  // En la tablet con la sesión vencida el login sí se muestra, sin salir de la app.
+  return auth.autenticado() && !auth.sesionVencida() ? router.createUrlTree(['/']) : true;
 };
