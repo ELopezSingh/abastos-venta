@@ -13,17 +13,17 @@ Estado actual, decisiones y registro de trabajo de la app de ventas. Complementa
 
 ## Estado actual
 
-*Actualizado: 30 de noviembre de 2026 (paso 4: parte 4b terminada)*
+*Actualizado: 1 de diciembre de 2026 (paso 4: parte 4c terminada)*
 
 | | |
 |---|---|
 | **Producción** | v1.3.0 en Railway (rama `main`), desplegada y verificada el 13 nov 2026, con su tag `v1.3.0` en GitHub. La web sigue capturando (`capturaHabilitada: true`) hasta que el tío tenga la tablet. |
 | **Uso real** | El tío ya captura ventas reales en producción, por ahora desde la web en el iPhone. |
-| **Dispositivos** | APK de la tablet (rama `feature/tablet-sin-conexion`, `versionCode 3`, `1.4.0-dev`) firmado con la llave de release nueva y probado en un teléfono Android: las pantallas de operación leen de SQLite y funcionan en modo avión. Apunta a producción; no se capturan vales, cierres ni cancelaciones con él hasta la 4d. La tablet Samsung del tío y la impresora están pendientes de compra/definición. La web se usa desde el iPhone. |
+| **Dispositivos** | APK de la tablet (rama `feature/tablet-sin-conexion`, `versionCode 4`, `1.4.0-dev`) firmado con la llave de release nueva y probado en un teléfono Android: base en esquema v2 (migró con datos), lectura en modo avión y Ajustes con las operaciones sin subir. Apunta a producción: **no se captura con él**; lo capturado quedaría en la cola y se subiría a producción al instalar el APK de la 4d. La tablet Samsung del tío y la impresora están pendientes de compra/definición. La web se usa desde el iPhone. |
 | **Desarrollo** | PostgreSQL local con pgAdmin 4, con una copia restaurada del respaldo de producción. |
-| **Siguiente paso** | 4c: escritura local y cola de operaciones (migración v2 con la `cola`; vender, cancelar, registrar, cerrar y reabrir guardan en SQLite y encolan; se quita el puente de la 4b). Se diseña antes de programar. |
+| **Siguiente paso** | 4d: envío de la cola a `POST /api/sync` (lotes, reintentos, qué hacer con APLICADA/YA_APLICADA/RECHAZADA), aviso de reloj con el header `Date` y sesión (un 401 pausa la cola; corregir `authInterceptor`). Se diseña antes de programar, en un chat nuevo. |
 | **Pendiente de git** | El paso 4 se trabaja en `feature/tablet-sin-conexion` (desde `develop`). |
-| **Para el paso 4** | Partes: 4a SQLite, snapshot y firma ✅ · 4b lectura local ✅ · 4c escritura local y cola · 4d envío de la cola, reloj y sesión · 4e rechazadas (reintentar, descartar, reconstruir) · 4f apagar REST de escritura, `capturaHabilitada: false` en la web y publicar. |
+| **Para el paso 4** | Partes: 4a SQLite, snapshot y firma ✅ · 4b lectura local ✅ · 4c escritura local y cola ✅ · 4d envío de la cola, reloj y sesión · 4e rechazadas (reintentar, descartar, reconstruir) · 4f apagar REST de escritura, `capturaHabilitada: false` en la web y publicar. |
 
 ### Plan: la tablet captura sin conexión
 
@@ -90,10 +90,25 @@ Estado actual, decisiones y registro de trabajo de la app de ventas. Complementa
 | 2026-11-27 | Las pantallas no cambian: `TrailersApi`, `ValesApi` y `ResumenApi` devuelven `Lectura<T>`, que cumplen `httpResource` (web) y `lectura()` (tablet). Las lecturas locales se recargan con `BaseLocalService.version`. | La web queda igual y la tablet usa el mismo código de pantallas; recargar con `reload()` no vacía la lista mientras se vuelve a leer. |
 | 2026-11-27 | TEMPORAL (4b): en la tablet, después de guardar por REST se vuelve a cargar el snapshot (`recargarTrasGuardar`). Se quita en la 4c. | Mientras la tablet guarde en el servidor, lo que lee de su base debe coincidir con él. |
 | 2026-11-30 | Llave de release nueva para el APK; la anterior no se encontró. La app de pruebas se desinstaló una vez. La ruta y el alias de la llave se anotan en el gestor, junto con sus contraseñas, y el archivo tiene respaldo en dos lugares. | La tablet del tío todavía no tiene la app y aún no hay cola: cambiar de llave ahora no pierde nada. Después, perder la llave obligaría a desinstalar y borraría las ventas pendientes de subir. |
+| 2026-11-30 | Cada acción de la tablet arma la misma operación que irá a `POST /api/sync`, la valida con `operacionSchema`, la aplica en SQLite con las reglas de `shared` (`aplicarOperacionLocal`) y la encola, todo en una transacción. Si una regla falla no se guarda nada. | La base local y la del servidor quedan iguales al aplicar la misma operación; la misma función sirve en la 4e para reconstruir (snapshot + cola). |
+| 2026-11-30 | Folio de la tablet = mayor entre su último folio y `meta.ultimo_folio_servidor`, más uno, calculado dentro de la transacción. Capturar requiere la carga inicial (también registrar trailer). | Sin el snapshot no se conoce el último folio del servidor y la carga borraría lo capturado. Mientras la web capture (hasta la 4f) se pueden repetir folios si se vende en las dos al mismo tiempo. |
+| 2026-11-30 | La tablet aplica solo los 4 tipos con pantalla (`ticket.crear`, `ticket.cancelar`, `trailer.crear`, `trailer.cambiarEstado`). `trailer.actualizar` y `linea.*` los acepta el servidor; en la tablet se agregan cuando tengan pantalla. | Nada en la tablet los crea, así que nunca entran a la cola. |
+| 2026-11-30 | "Volver a cargar" se niega con operaciones sin subir (pendientes o rechazadas). Cerrar sesión avisa pero no borra nada. Ajustes muestra lo que falta subir y advierte no desinstalar. | Cargar vacía las tablas: lo capturado se perdería de la base aunque siguiera en la cola. |
+| 2026-11-30 | Reabrir un trailer que la tablet no tiene completo (cerrado antes de la última carga) requiere señal: lo baja con `GET /api/sync/trailers/:id` (trailer y todos sus vales), lo guarda con `INSERT OR IGNORE` y luego aplica y encola la reapertura. | Sin todos sus vales, sus existencias y su liquidación saldrían mal; `INSERT OR IGNORE` conserva lo que la tablet ya cambió sin señal. |
+| 2026-11-30 | Pestaña Cerrados en la tablet: primero los cerrados después de la última carga (aunque no se hayan subido) y luego la lista en línea sin los trailers que la tablet tiene completos. | Un trailer cerrado o reabierto sin señal aparece en su lugar; los cerrados antes de la carga se toman en línea porque la tablet no tiene todas sus ventas. |
 
 ---
 
 ## Registro
+
+### 2026-11-30 al 2026-12-01 — Paso 4: 4c.1 a 4c.4, parte 4c terminada
+
+- **4c.1**: migración v2 con la tabla `cola` (orden de captura, estado, motivo, intentos). `escrituras/aplicar-local.ts` aplica `ticket.crear`, `ticket.cancelar`, `trailer.crear` y `trailer.cambiarEstado` con las reglas de `shared` y los mismos mensajes que el servidor; `escrituras/cola.ts` encola y cuenta. `src/testing/sqlite-de-prueba.ts`: SQLite real (sql.js) compartido por las pruebas, fuera del build de la app.
+- **4c.2**: `EscrituraLocalService` (ids, hora de la tablet, folio, validación, aplicar y encolar en una transacción); `TrailersApi` y `ValesApi` guardan en SQLite con `baseLocal`. Se quitó el puente de la 4b. `ConexionService.puedeGuardar`: en la tablet se guarda sin señal. "Volver a cargar" se niega con pendientes.
+- **4c.3**: backend `GET /api/sync/trailers/:id` (`TrailerParaTabletDto`) con 3 comprobaciones en `probar-sync.ts`; reabrir trailers que la tablet no tiene completos; pestaña Cerrados mezclada (tablet y en línea).
+- **4c.4**: `EstadoColaService`; Ajustes muestra lo que falta subir, desactiva "Volver a cargar" y avisa al cerrar sesión. `versionCode 4`. 97 pruebas del frontend.
+- Validado con `npm run dev:tablet` sin backend: vender, cancelar, registrar, cerrar y reabrir; existencias, folios, resumen y liquidación al momento; reapertura de un trailer antiguo con señal y aviso sin ella; cerrados mezclados.
+- APK `versionCode 4` instalado encima del anterior: la base pasó a esquema v2 sin perder datos y la lectura sigue funcionando en modo avión. No se capturó con él.
 
 ### 2026-11-26 al 2026-11-30 — Paso 4: 4b.1 a 4b.4, parte 4b terminada
 
@@ -204,3 +219,5 @@ Estado actual, decisiones y registro de trabajo de la app de ventas. Complementa
 - En Edge y Chrome recientes, el bloqueo de peticiones está en "Request conditions" y usa la sintaxis de URL Pattern: `http://localhost:4200/api/*`, no `*/api/*`. Confirmar en la pestaña Red que las peticiones salgan bloqueadas.
 - Al crear la llave de release, anotar en el gestor la ruta del archivo y el alias junto con las contraseñas, y respaldar el archivo en dos lugares en ese momento.
 - Un archivo `.spec.ts` vacío hace fallar `ng test` con "No test suite found": revisar el nombre y el contenido de los archivos nuevos.
+- Con la 4c el APK de producción guarda en su cola: no capturar con él hasta tener la 4d probada en staging. Si se captura por error, borrar los datos de la app en Android antes de instalar el APK siguiente.
+- Para dejar limpia la tablet de `dev:tablet` (con operaciones de prueba en la cola), borrar `jeepSqliteStore` en IndexedDB. Nunca en el APK.
