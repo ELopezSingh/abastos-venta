@@ -24,6 +24,7 @@ import { reintento503Interceptor } from './core/reintento-503.interceptor';
 import { BaseLocalService } from './core/local/base-local.service';
 import { BASE_LOCAL } from './core/captura';
 import { CargaInicialService } from './core/local/carga-inicial.service';
+import { SincronizacionService } from './core/local/sincronizacion.service';
 
 registerLocaleData(localeEsMx);
 
@@ -58,11 +59,13 @@ export const appConfig: ApplicationConfig = {
       if (!BASE_LOCAL) return;
       // En la tablet la base se abre (y se migra) desde el arranque, sin detenerlo;
       // con sesión, se cargan los datos del servidor si todavía no los tiene.
+      // La cola se sube sola (ver SincronizacionService.iniciar).
       // Si algo falla, el motivo se ve en Ajustes.
       void inject(BaseLocalService)
         .abrir()
         .catch(() => undefined);
       inject(CargaInicialService).iniciar();
+      inject(SincronizacionService).iniciar();
     }),
   ],
 };

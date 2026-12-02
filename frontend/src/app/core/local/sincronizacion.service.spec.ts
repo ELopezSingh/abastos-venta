@@ -4,7 +4,6 @@ import {
   provideHttpClientTesting,
   type TestRequest,
 } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { EstadoOperacion, Operacion } from '@abastos/shared';
 import { motorMigrado } from '../../../testing/sqlite-de-prueba';
@@ -13,6 +12,7 @@ import { ABRIR_SQLITE, BaseLocalService } from './base-local.service';
 import { contarCola, encolar } from './escrituras/cola';
 import { leerUltimoEnvio } from './escrituras/envio';
 import { SincronizacionService } from './sincronizacion.service';
+import { ApplicationRef, signal } from '@angular/core';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const cancelar = (n: number): Operacion => ({
@@ -57,8 +57,21 @@ describe('SincronizacionService', () => {
     });
   }
 
-  /** Espera a que el servicio haga el POST (antes lee la base). */
-  const peticion = () => vi.waitFor(() => http.expectOne('/api/sync'));
+  /** Espera a que el servicio haga el POST (antes corren los efectos y lee la base). */
+  const peticion = () =>
+    vi.waitFor(() => {
+      TestBed.inject(ApplicationRef).tick();
+      return http.expectOne('/api/sync');
+    });
+
+  /** Deja correr efectos y consultas sin que llegue a pasar el tiempo de un reintento. */
+  async function dejarCorrer() {
+    for (let i = 0; i < 5; i++) {
+      TestBed.inject(ApplicationRef).tick();
+      await Promise.resolve();
+      await new Promise((r) => queueMicrotask(() => r(undefined)));
+    }
+  }
 
   const enviadas = (req: TestRequest) =>
     (req.request.body as { operaciones: Enviada[] }).operaciones;
@@ -210,5 +223,113 @@ describe('SincronizacionService', () => {
     await segunda;
 
     expect(await cuenta()).toEqual({ pendientes: 0, rechazadas: 0 });
+  });
+
+  describe('envío automático', () => {
+    let visibilidad: DocumentVisibilityState;
+
+    beforeEach(() => {
+      visibilidad = 'visible';
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => visibilidad,
+      });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    });
+
+    function cambiarVisibilidad(nueva: DocumentVisibilityState) {
+      visibilidad = nueva;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+
+    it('al arrancar con sesión avisa al servidor con un lote vacío', async () => {
+      sync.iniciar();
+      const req = await peticion();
+      expect(enviadas(req)).toEqual([]);
+      responder(req);
+    });
+
+    it('lo que se guarda se sube solo', async () => {
+      sync.iniciar();
+      responder(await peticion()); // contacto al arrancar
+
+      await encolarDel(1, 1);
+      const req = await peticion();
+      expect(enviadas(req).map((o) => o.id)).toEqual([id(1)]);
+      responder(req);
+      await vi.waitFor(async () =>
+        expect(await cuenta()).toEqual({ pendientes: 0, rechazadas: 0 }),
+      );
+    });
+
+    it('sin señal reintenta con espera creciente y reinicia al salir bien', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      sync.iniciar();
+      (await peticion()).error(new ProgressEvent('error'));
+
+      await vi.advanceTimersByTimeAsync(4_000);
+      http.expectNone('/api/sync');
+      await vi.advanceTimersByTimeAsync(1_000);
+      (await peticion()).error(new ProgressEvent('error')); // a los 5 s
+
+      await vi.advanceTimersByTimeAsync(14_000);
+      http.expectNone('/api/sync');
+      await vi.advanceTimersByTimeAsync(1_000);
+      responder(await peticion()); // a los 15 s; el contacto pendiente va aquí
+      await dejarCorrer();
+      expect(sync.estado()).toBe('inactivo');
+
+      // Salió bien: la siguiente falla vuelve a esperar 5 s.
+      await encolarDel(1, 1);
+      (await peticion()).error(new ProgressEvent('error'));
+      await vi.advanceTimersByTimeAsync(5_000);
+      responder(await peticion());
+    });
+
+    it('en segundo plano no reintenta; al regresar manda contacto', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      sync.iniciar();
+      (await peticion()).error(new ProgressEvent('error'));
+
+      cambiarVisibilidad('hidden');
+      await vi.advanceTimersByTimeAsync(600_000);
+      http.expectNone('/api/sync');
+
+      cambiarVisibilidad('visible');
+      const req = await peticion();
+      expect(enviadas(req)).toEqual([]);
+      responder(req);
+    });
+
+    it('al recuperar la señal sube sin esperar el reintento', async () => {
+      await encolarDel(1, 1);
+      sync.iniciar();
+      (await peticion()).error(new ProgressEvent('error'));
+      await dejarCorrer();
+      expect(sync.estado()).toBe('sin-senal');
+
+      window.dispatchEvent(new Event('online'));
+      const req = await peticion();
+      expect(enviadas(req).map((o) => o.id)).toEqual([id(1)]);
+      responder(req);
+    });
+
+    it('con la sesión vencida espera; al volver a entrar sube', async () => {
+      auth.sesionVencida.set(true);
+      await encolarDel(1, 1);
+      sync.iniciar();
+      await dejarCorrer();
+      http.expectNone('/api/sync');
+      expect(sync.estado()).toBe('sesion-vencida');
+
+      auth.sesionVencida.set(false);
+      const req = await peticion();
+      expect(enviadas(req).map((o) => o.id)).toEqual([id(1)]);
+      responder(req);
+    });
   });
 });

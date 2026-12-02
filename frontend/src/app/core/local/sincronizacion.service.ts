@@ -1,11 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
 import { MAX_OPERACIONES_POR_LOTE, type RespuestaSyncDto } from '@abastos/shared';
 import { TimeoutError, firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { SIN_CONEXION_PREVIA, mensajeDeError } from '../errores';
 import { BaseLocalService } from './base-local.service';
 import { operacionDeFila } from './escrituras/cola';
+import { EstadoColaService } from './escrituras/estado-cola.service';
 import {
   aplicarResultados,
   guardarUltimoEnvio,
@@ -29,6 +30,13 @@ export type EstadoEnvio = 'inactivo' | 'subiendo' | 'sin-senal' | 'sesion-vencid
 export const ESPERA_MAXIMA_ENVIO_MS = 120_000;
 
 /**
+ * Espera antes de reintentar después de fallar sin señal o con error: crece
+ * con cada falla seguida y se queda en la última. Un envío que sale bien la
+ * reinicia.
+ */
+export const ESPERAS_REINTENTO_MS = [5_000, 15_000, 30_000, 60_000, 300_000] as const;
+
+/**
  * Sube la cola de la tablet a POST /api/sync: en lotes, en orden de captura
  * y una subida a la vez. La petición va fuera de la base (`leer` → POST →
  * `transaccion`), para que una subida lenta no detenga las ventas.
@@ -39,6 +47,9 @@ export class SincronizacionService {
   private readonly http = inject(HttpClient);
   private readonly base = inject(BaseLocalService);
   private readonly auth = inject(AuthService);
+  private readonly cola = inject(EstadoColaService);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly _estado = signal<EstadoEnvio>('inactivo');
   readonly estado = this._estado.asReadonly();
@@ -52,11 +63,58 @@ export class SincronizacionService {
   private otraVuelta = false;
   private contactoPedido = false;
 
+  private iniciado = false;
+  private reintento: ReturnType<typeof setTimeout> | null = null;
+  private fallasSeguidas = 0;
+
   constructor() {
     this.base
       .leer(leerUltimoEnvio)
       .then((v) => this._ultimoEnvio.set(v))
       .catch(() => undefined); // la base no abrió: el motivo se ve en Ajustes
+  }
+
+  /**
+   * Envío automático; se llama una vez al arrancar la tablet. Sube:
+   * - al abrir la app (con sesión) y al volver a entrar tras una sesión vencida, con contacto;
+   * - al regresar a la app desde segundo plano, con contacto;
+   * - cuando hay operaciones pendientes (al guardar algo);
+   * - al recuperar la señal;
+   * - después de una falla, con la espera de `ESPERAS_REINTENTO_MS`
+   *   (solo con la app visible, para no despertar al servidor de noche).
+   */
+  iniciar(): void {
+    if (this.iniciado) return;
+    this.iniciado = true;
+
+    effect(
+      () => {
+        if (this.auth.autenticado() && !this.auth.sesionVencida()) {
+          untracked(() => void this.subir({ contacto: true }));
+        }
+      },
+      { injector: this.injector },
+    );
+    effect(
+      () => {
+        const cuenta = this.cola.cuenta();
+        if (cuenta && cuenta.pendientes > 0) untracked(() => void this.subir());
+      },
+      { injector: this.injector },
+    );
+
+    const alRecuperarSenal = () => void this.subir();
+    const alCambiarVisibilidad = () => {
+      if (document.visibilityState === 'visible') void this.subir({ contacto: true });
+      else this.cancelarReintento();
+    };
+    window.addEventListener('online', alRecuperarSenal);
+    document.addEventListener('visibilitychange', alCambiarVisibilidad);
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('online', alRecuperarSenal);
+      document.removeEventListener('visibilitychange', alCambiarVisibilidad);
+      this.cancelarReintento();
+    });
   }
 
   /**
@@ -72,7 +130,11 @@ export class SincronizacionService {
       this.otraVuelta = true;
       return this.enCurso;
     }
-    this.enCurso = this.vueltas().finally(() => (this.enCurso = null));
+    this.cancelarReintento();
+    this.enCurso = this.vueltas().finally(() => {
+      this.enCurso = null;
+      this.programarReintento();
+    });
     return this.enCurso;
   }
 
@@ -113,6 +175,29 @@ export class SincronizacionService {
       if (contacto) this.contactoPedido = true; // el contacto no llegó: va en el siguiente intento
       this.registrarFalla(e);
     }
+  }
+
+  private programarReintento(): void {
+    if (!this.iniciado) return;
+    const estado = this._estado();
+    if (estado !== 'sin-senal' && estado !== 'error') {
+      // Salió bien, o espera a que vuelvan a entrar (sesión vencida).
+      this.fallasSeguidas = 0;
+      return;
+    }
+    const espera =
+      ESPERAS_REINTENTO_MS[Math.min(this.fallasSeguidas, ESPERAS_REINTENTO_MS.length - 1)];
+    this.fallasSeguidas++;
+    if (document.visibilityState === 'hidden') return; // al regresar a la app se intenta
+    this.reintento = setTimeout(() => {
+      this.reintento = null;
+      void this.subir();
+    }, espera);
+  }
+
+  private cancelarReintento(): void {
+    if (this.reintento !== null) clearTimeout(this.reintento);
+    this.reintento = null;
   }
 
   private enviar(operaciones: unknown[]): Promise<RespuestaSyncDto> {

@@ -1,6 +1,9 @@
 @if (auth.autenticado()) {
   <header class="barra-app">
     <span class="barra-app__titulo">Ventas Abastos</span>
+    @if (baseLocal) {
+      <app-indicador-subida />
+    }
     <a
       routerLink="/ajustes"
       routerLinkActive="activa"

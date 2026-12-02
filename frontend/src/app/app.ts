@@ -1,16 +1,25 @@
 import { BarraEstadoPwa } from './core/pwa/barra-estado-pwa';
 import { AuthService } from './core/auth/auth.service';
-import { CAPTURA_HABILITADA } from './core/captura';
 import { EstadoTablet } from './sincronizacion/estado-tablet';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AvisoSesion } from './core/auth/aviso-sesion';
+import { BASE_LOCAL, CAPTURA_HABILITADA } from './core/captura';
+import { IndicadorSubida } from './core/local/indicador-subida';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BarraEstadoPwa, EstadoTablet, AvisoSesion],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    BarraEstadoPwa,
+    EstadoTablet,
+    AvisoSesion,
+    IndicadorSubida,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -26,6 +35,9 @@ export class App {
     ),
     { initialValue: false },
   );
+
+  /** En la tablet, cuánto falta subir. */
+  protected readonly baseLocal = BASE_LOCAL;
 
   /** En la web se avisa cuándo sincronizó la tablet por última vez. */
   protected readonly avisoTablet = !CAPTURA_HABILITADA;
