@@ -25,6 +25,7 @@ import { BaseLocalService } from './core/local/base-local.service';
 import { BASE_LOCAL } from './core/captura';
 import { CargaInicialService } from './core/local/carga-inicial.service';
 import { SincronizacionService } from './core/local/sincronizacion.service';
+import { relojInterceptor } from './core/local/reloj.interceptor';
 
 registerLocaleData(localeEsMx);
 
@@ -39,6 +40,7 @@ export const appConfig: ApplicationConfig = {
         sinConexionInterceptor,
         authInterceptor,
         reintento503Interceptor,
+        relojInterceptor,
       ]),
     ),
     { provide: LOCALE_ID, useValue: 'es-MX' },

@@ -13,6 +13,7 @@ import {
   leerLote,
   leerUltimoEnvio,
 } from './escrituras/envio';
+import { RelojService } from './reloj.service';
 
 /**
  * Cómo terminó el último intento de subir (o si hay uno en curso).
@@ -48,6 +49,7 @@ export class SincronizacionService {
   private readonly base = inject(BaseLocalService);
   private readonly auth = inject(AuthService);
   private readonly cola = inject(EstadoColaService);
+  private readonly reloj = inject(RelojService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -160,7 +162,9 @@ export class SincronizacionService {
         const lote = await this.base.leer((l) => leerLote(l, MAX_OPERACIONES_POR_LOTE));
         if (lote.length === 0 && !contacto) break;
 
-        const { resultados } = await this.enviar(lote.map(operacionDeFila));
+        const { resultados, horaServidor } = await this.enviar(lote.map(operacionDeFila));
+        // Por si el header Date no llegó (relojInterceptor); si llegó, es la misma medida.
+        this.reloj.registrar(new Date(horaServidor));
         const cuando = new Date().toISOString();
         await this.base.transaccion(async (tx) => {
           await aplicarResultados(tx, lote, resultados);

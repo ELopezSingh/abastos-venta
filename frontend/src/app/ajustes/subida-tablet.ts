@@ -1,6 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { SincronizacionService } from '../core/local/sincronizacion.service';
+import { describirDesfase } from '../core/local/reloj';
+import { RelojService } from '../core/local/reloj.service';
 
 /** Ajustes → "Subida al servidor": cómo va el envío de la cola y botón para subir ya. */
 @Component({
@@ -21,6 +23,9 @@ import { SincronizacionService } from '../core/local/sincronizacion.service';
       </p>
     } @else {
       <p class="aviso">La tablet todavía no ha subido nada al servidor.</p>
+    }
+    @if (horaTablet(); as texto) {
+      <p class="aviso">Hora de la tablet: {{ texto }}</p>
     }
     <button
       type="button"
@@ -59,6 +64,15 @@ import { SincronizacionService } from '../core/local/sincronizacion.service';
 })
 export class SubidaTablet {
   protected readonly sync = inject(SincronizacionService);
+  private readonly reloj = inject(RelojService);
+
+  /** Lo que se midió en la última respuesta del servidor (null si aún no hay). */
+  protected readonly horaTablet = computed(() => {
+    const d = this.reloj.desfase();
+    if (d === null) return null;
+    // El header Date viene en segundos y la respuesta tarda: menos de 1 min es "correcta".
+    return Math.abs(d) < 60_000 ? 'correcta' : `${describirDesfase(d)} respecto al servidor`;
+  });
 
   protected readonly subiendo = computed(() => this.sync.estado() === 'subiendo');
 

@@ -8,6 +8,7 @@ import { filter, map } from 'rxjs';
 import { AvisoSesion } from './core/auth/aviso-sesion';
 import { BASE_LOCAL, CAPTURA_HABILITADA } from './core/captura';
 import { IndicadorSubida } from './core/local/indicador-subida';
+import { AvisoReloj } from './core/local/aviso-reloj';
 
 @Component({
   selector: 'app-root',
@@ -19,6 +20,7 @@ import { IndicadorSubida } from './core/local/indicador-subida';
     EstadoTablet,
     AvisoSesion,
     IndicadorSubida,
+    AvisoReloj,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

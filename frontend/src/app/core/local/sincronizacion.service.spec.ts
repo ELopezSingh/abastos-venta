@@ -13,6 +13,7 @@ import { contarCola, encolar } from './escrituras/cola';
 import { leerUltimoEnvio } from './escrituras/envio';
 import { SincronizacionService } from './sincronizacion.service';
 import { ApplicationRef, signal } from '@angular/core';
+import { RelojService } from './reloj.service';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const cancelar = (n: number): Operacion => ({
@@ -106,6 +107,20 @@ describe('SincronizacionService', () => {
     expect(sync.estado()).toBe('inactivo');
     expect(sync.ultimoEnvio()).not.toBeNull();
     expect(await base.leer(leerUltimoEnvio)).toBe(sync.ultimoEnvio());
+  });
+
+  it('mide el reloj con la hora del servidor de la respuesta', async () => {
+    await encolarDel(1, 1);
+    const subida = sync.subir();
+    const req = await peticion();
+    req.flush({
+      resultados: [{ id: id(1), estado: 'APLICADA', motivo: null }],
+      horaServidor: new Date(Date.now() + 10 * 60_000).toISOString(),
+    });
+    await subida;
+    const reloj = TestBed.inject(RelojService);
+    expect(reloj.nivel()).toBe('aviso');
+    expect(reloj.desfase()).toBeGreaterThan(9 * 60_000);
   });
 
   it('una rechazada se queda con su motivo y no se vuelve a mandar', async () => {

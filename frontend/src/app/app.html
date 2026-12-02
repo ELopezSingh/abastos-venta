@@ -21,6 +21,9 @@
   @if (auth.sesionVencida() && !enLogin()) {
     <app-aviso-sesion />
   }
+  @if (baseLocal) {
+    <app-aviso-reloj />
+  }
   @if (avisoTablet) {
     <app-estado-tablet />
   }
