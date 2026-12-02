@@ -75,6 +75,16 @@ describe('reintento503Interceptor', () => {
     expect(await respuesta).toEqual({ usuario: 'tio' });
   });
 
+  it('reintenta la subida de la cola (el servidor reconoce lo ya aplicado)', async () => {
+    const respuesta = firstValueFrom(http.post('/api/sync', { operaciones: [] }));
+    backend.expectOne('/api/sync').flush(DESPERTANDO, opciones503);
+    expect(servidor.despertando()).toBe(true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    backend.expectOne('/api/sync').flush({ resultados: [], horaServidor: 'x' });
+    expect(await respuesta).toEqual({ resultados: [], horaServidor: 'x' });
+    expect(servidor.despertando()).toBe(false);
+  });
+
   it('no reintenta lo que guarda (podría duplicar un vale)', async () => {
     const respuesta = firstValueFrom(http.post('/api/tickets', {})).catch((e: unknown) => e);
     backend.expectOne('/api/tickets').flush(DESPERTANDO, opciones503);

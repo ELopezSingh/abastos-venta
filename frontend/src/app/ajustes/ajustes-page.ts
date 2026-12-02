@@ -6,10 +6,11 @@ import { DatosTablet } from './datos-tablet';
 import { BASE_LOCAL } from '../core/captura';
 import { textoOperaciones } from '../core/local/escrituras/cola';
 import { EstadoColaService } from '../core/local/escrituras/estado-cola.service';
+import { SubidaTablet } from './subida-tablet';
 
 @Component({
   selector: 'app-ajustes-page',
-  imports: [DatosTablet],
+  imports: [DatosTablet, SubidaTablet],
   templateUrl: './ajustes-page.html',
   styleUrl: './ajustes-page.scss',
 })

@@ -9,14 +9,17 @@ const ESPERA_POR_DEFECTO_S = 5;
 const ESPERA_MAXIMA_S = 15;
 
 /**
- * Solo se reintenta lo que no puede duplicar nada: las consultas y el login.
+ * Solo se reintenta lo que no puede duplicar nada: las consultas, el login y
+ * POST /api/sync.
  * Un POST que guarda (vale, trailer, cancelar…) pudo haberse aplicado antes de
  * que se cayera la conexión; repetirlo a ciegas podría duplicar un vale.
  */
 function sePuedeReintentar(req: HttpRequest<unknown>): boolean {
   if (!/(^|\/)api\//.test(req.url)) return false;
   if (req.method === 'GET' || req.method === 'HEAD') return true;
-  return req.method === 'POST' && /(^|\/)api\/auth\/login$/.test(req.url);
+  if (req.method !== 'POST') return false;
+  // La cola de la tablet sí: el servidor reconoce lo ya aplicado (YA_APLICADA).
+  return /(^|\/)api\/(auth\/login|sync)$/.test(req.url);
 }
 
 /** Lo que pide el servidor en Retry-After, con un tope. */
