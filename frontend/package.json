@@ -8,6 +8,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "build:android": "ng build --configuration android && npx cap sync android",
+    "build:android:staging": "ng build --configuration android-staging && npx cap sync android",
     "android": "npx cap open android",
     "start:tablet": "node scripts/copiar-wasm.mjs && ng serve -c tablet-dev"
   },

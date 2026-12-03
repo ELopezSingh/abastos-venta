@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { SincronizacionService } from '../core/local/sincronizacion.service';
 import { describirDesfase } from '../core/local/reloj';
 import { RelojService } from '../core/local/reloj.service';
+import { SERVIDOR } from '../core/captura';
 
 /** Ajustes → "Subida al servidor": cómo va el envío de la cola y botón para subir ya. */
 @Component({
@@ -24,6 +25,7 @@ import { RelojService } from '../core/local/reloj.service';
     } @else {
       <p class="aviso">La tablet todavía no ha subido nada al servidor.</p>
     }
+    <p class="aviso">Servidor: {{ servidor }}</p>
     @if (horaTablet(); as texto) {
       <p class="aviso">Hora de la tablet: {{ texto }}</p>
     }
@@ -65,6 +67,7 @@ import { RelojService } from '../core/local/reloj.service';
 export class SubidaTablet {
   protected readonly sync = inject(SincronizacionService);
   private readonly reloj = inject(RelojService);
+  protected readonly servidor = SERVIDOR;
 
   /** Lo que se midió en la última respuesta del servidor (null si aún no hay). */
   protected readonly horaTablet = computed(() => {

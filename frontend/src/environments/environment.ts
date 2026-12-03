@@ -7,4 +7,6 @@ export const environment = {
   capturaHabilitada: true,
   /** La web nunca usa base local: guarda directo en el servidor. */
   baseLocal: false,
+  /** Franja "PRUEBAS" arriba de la app (solo en el APK de staging). */
+  pruebas: false,
 };

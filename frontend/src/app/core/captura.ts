@@ -22,3 +22,9 @@ export const MODO_BASE_LOCAL = new InjectionToken<boolean>('MODO_BASE_LOCAL', {
   providedIn: 'root',
   factory: () => BASE_LOCAL,
 });
+
+/** APK de staging: muestra la franja "PRUEBAS" para no confundirlo con el de producción. */
+export const AMBIENTE_PRUEBAS = environment.pruebas;
+
+/** A qué servidor habla la app; en la web y en desarrollo, el mismo origen. */
+export const SERVIDOR = environment.apiUrl ? new URL(environment.apiUrl).host : 'mismo origen';

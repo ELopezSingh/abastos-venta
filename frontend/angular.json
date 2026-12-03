@@ -72,6 +72,22 @@
               "optimization": true,
               "sourceMap": false
             },
+            "android-staging": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.staging.ts"
+                },
+                {
+                  "replace": "src/app/core/local/abrir-sqlite.ts",
+                  "with": "src/app/core/local/abrir-sqlite.capacitor.ts"
+                }
+              ],
+              "serviceWorker": false,
+              "outputHashing": "all",
+              "optimization": true,
+              "sourceMap": false
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,

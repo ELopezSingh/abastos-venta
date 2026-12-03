@@ -34,6 +34,17 @@
   }
 }
 
+.franja-pruebas {
+  padding: 0.25rem 1rem;
+  padding-top: max(0.25rem, env(safe-area-inset-top));
+  background: #6d28d9;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
 .barra-app {
   display: flex;
   align-items: center;

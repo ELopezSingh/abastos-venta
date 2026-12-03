@@ -6,4 +6,5 @@ export const environment = {
   apiUrl: '',
   capturaHabilitada: true,
   baseLocal: true,
+  pruebas: false,
 };

@@ -4,4 +4,5 @@ export const environment = {
   capturaHabilitada: true,
   /** La tablet guarda en SQLite y sincroniza con POST /api/sync. */
   baseLocal: true,
+  pruebas: false,
 };

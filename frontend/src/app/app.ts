@@ -6,9 +6,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AvisoSesion } from './core/auth/aviso-sesion';
-import { BASE_LOCAL, CAPTURA_HABILITADA } from './core/captura';
 import { IndicadorSubida } from './core/local/indicador-subida';
 import { AvisoReloj } from './core/local/aviso-reloj';
+import { AMBIENTE_PRUEBAS, BASE_LOCAL, CAPTURA_HABILITADA } from './core/captura';
 
 @Component({
   selector: 'app-root',
@@ -37,6 +37,9 @@ export class App {
     ),
     { initialValue: false },
   );
+
+  /** APK de staging. */
+  protected readonly pruebas = AMBIENTE_PRUEBAS;
 
   /** En la tablet, cuánto falta subir. */
   protected readonly baseLocal = BASE_LOCAL;
